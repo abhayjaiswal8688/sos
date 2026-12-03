@@ -1,0 +1,105 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0b1120"><title>LoRa SOS Tourist</title>
+<link rel="manifest" href="manifest-tourist.json"><link rel="icon" href="icon.svg">
+<style>
+:root{--bg:#0b1120;--s:#111827;--s2:#1e293b;--b:#334155;--t:#f1f5f9;--m:#94a3b8;--ac:#38bdf8;--ok:#22c55e;--w:#f59e0b;--d:#ef4444;--mono:ui-monospace,Menlo,Consolas,monospace}
+*{box-sizing:border-box;margin:0;padding:0}body{font:15px system-ui,sans-serif;background:var(--bg);color:var(--t);padding:12px;padding-bottom:calc(12px + env(safe-area-inset-bottom))}
+.app{max-width:520px;margin:0 auto}h1{font-size:1.1rem;margin:4px 0 12px}
+.card{background:var(--s);border:1px solid var(--b);border-radius:12px;padding:12px;margin-bottom:12px}
+.card h2{font-size:.9rem;color:var(--ac);margin-bottom:8px;display:flex;justify-content:space-between;align-items:center;gap:8px}
+.row{display:flex;gap:8px;margin-bottom:8px;flex-wrap:wrap}.row>*{flex:1;min-width:100px}
+input,select,button{font:inherit;border-radius:8px;border:1px solid var(--b);padding:10px;background:#0f172a;color:var(--t)}
+button{background:var(--s2);font-weight:600;cursor:pointer}button:disabled{opacity:.4}
+.p{background:#0284c7}.ok{background:#15803d}.w{background:#b45309}.d{background:#dc2626}.big{padding:16px;font-size:1.05rem;width:100%}
+.badge{font:700 .72rem var(--mono);padding:3px 9px;border-radius:99px;border:1px solid var(--b);color:var(--m)}
+.badge.ok{color:var(--ok);border-color:var(--ok);background:none}.badge.w{color:var(--w);border-color:var(--w);background:none}.badge.d{color:var(--d);border-color:var(--d);background:none}
+#lock{display:none;background:rgba(245,158,11,.15);border:1px solid var(--w);color:#fde68a;border-radius:8px;padding:9px;margin-bottom:12px;font:.82rem var(--mono)}
+.wire{font:.75rem var(--mono);color:#7dd3fc;background:#020617;border:1px solid var(--b);border-radius:6px;padding:6px 8px;display:flex;justify-content:space-between;gap:8px;word-break:break-all}
+#log{font:.76rem var(--mono);background:#020617;border:1px solid var(--b);border-radius:8px;padding:8px;height:200px;overflow-y:auto}
+#log div{padding:2px 0;border-bottom:1px solid rgba(51,65,85,.35);word-break:break-word}.g{color:#86efac}.r{color:#fca5a5;font-weight:700}.y{color:#fcd34d}.mu{color:var(--m)}
+</style></head><body><div class="app">
+<h1>🛰️ LoRa SOS — Tourist App</h1>
+<div class="card"><h2>BLE (LoRa-SOS-Node)<span id="bleB" class="badge">DISCONNECTED</span></h2>
+<div class="row"><button id="bConn" class="p">Connect BLE</button><button id="bDis" disabled>Disconnect</button></div>
+<div class="row"><select id="simSf"><option value="7">Sim: SF7 (~0.4s ACK)</option><option value="12">Sim: SF12 (~4.5s ACK)</option></select><button id="bSim" class="w">Use Simulator</button></div></div>
+<div id="lock">Transmitting over 433 MHz… waiting for ACK (<span id="lsec">10</span>s)</div>
+<div class="card"><h2>Offline GNSS<span id="gpsB" class="badge">Manual</span></h2>
+<div class="row"><input id="lat" value="28.7041" inputmode="decimal"><input id="lon" value="77.1025" inputmode="decimal"></div>
+<div class="row"><button id="bGps">Refresh GPS</button><button id="bLoc" class="ok tx">Ping Location</button></div></div>
+<div class="card" style="border-color:rgba(239,68,68,.55)"><h2 style="color:#fca5a5">Emergency SOS + Voice<span id="sttB" class="badge">…</span></h2>
+<div class="row"><select id="lang"><option value="en-IN">English (India)</option><option value="hi-IN">Hindi</option><option value="en-US">English (US)</option></select></div>
+<input id="note" maxlength="25" placeholder="SOS note (max 25 chars)" style="width:100%;margin-bottom:8px">
+<button id="bSos" class="d big tx" style="margin-bottom:8px">SEND SOS + GPS</button>
+<button id="bVSos" class="w big tx" style="margin-bottom:8px">🎤 One-Tap Voice SOS</button>
+<div id="wSos" class="wire"></div></div>
+<div class="card"><h2>Message (MSG)</h2>
+<div class="row"><input id="msg" maxlength="45" placeholder="Type or dictate (max 45)" style="flex:3"><button id="bDict" class="w" style="flex:0 0 56px;min-width:56px">🎤</button></div>
+<div class="row"><button id="bMsg" class="p tx" style="flex:2">Send Text</button><button id="bBurst" class="tx">Run BURST</button></div>
+<div id="wMsg" class="wire"></div></div>
+<div class="card"><h2>Delivery Log<span id="pdr" class="badge">PDR: --</span></h2><div id="log"></div></div>
+</div>
+<script>
+const SVC="6e400001-b5a3-f393-e0a9-e50e24dcca9e",WR="6e400002-b5a3-f393-e0a9-e50e24dcca9e",NF="6e400003-b5a3-f393-e0a9-e50e24dcca9e";
+const $=id=>document.getElementById(id),enc=new TextEncoder();
+const clean=(s,n)=>(s||"").replace(/[,|:\r\n]/g," ").replace(/\s+/g," ").trim().slice(0,n);
+function log(t,c=""){const d=document.createElement("div");d.className=c;d.textContent=`[${new Date().toLocaleTimeString("en-IN",{hour12:false})}] ${t}`;$("log").appendChild(d);$("log").scrollTop=1e9;if($("log").children.length>200)$("log").firstChild.remove();}
+const badge=(id,t,c="")=>{$(id).textContent=t;$(id).className="badge "+c};
+let dev,wch,nch,sim=false,sSeq=0,sAck=0,rx="",lt=null,lr=0;
+const txDis=d=>document.querySelectorAll(".tx").forEach(b=>b.disabled=d);
+function clearLock(){clearInterval(lt);lt=null;$("lock").style.display="none";txDis(false)}
+function startLock(s=10){clearLock();lr=s;$("lsec").textContent=lr;$("lock").style.display="block";txDis(true);
+ lt=setInterval(()=>{lr--;$("lsec").textContent=lr;if(lr<=0){clearLock();log("Guard timer expired — ready.","y")}},1000)}
+function reply(line){const c=line.trim();if(!c)return;const m=c.match(/PDR:([0-9.]+%)/);
+ if(c.startsWith("TX_OK|")){clearLock();if(m)$("pdr").textContent="PDR: "+m[1];log(c,"g")}
+ else if(c.startsWith("NO_ACK|")){clearLock();if(m)$("pdr").textContent="PDR: "+m[1];log(c,"r")}
+ else if(c.startsWith("BURST_DONE|")){clearLock();log(c,"g")}else log(c,"y")}
+async function send(p){
+ const n=enc.encode(p).length;if(n>60&&p!=="BURST"){log(`Payload too long (${n} B > 60)`,"r");return}
+ if(sim){const sf=+$("simSf").value,rtt=sf===12?4500:450;log("SIM TX -> "+p,"mu");
+  if(p==="BURST"){startLock(sf===12?25:15);reply(`BURST_START|SF:${sf}|PKTS:5`);sSeq=0;sAck=0;
+   for(let i=1;i<=5;i++)setTimeout(()=>{sSeq++;sAck++;reply(`TX_OK|ACK|${sSeq}|RSSI:${sf===12?-108:-54}|SNR:${sf===12?-7.5:9.5}|PDR:100.0%`);if(i===5)reply("BURST_DONE|FINAL_PDR:100.0%")},i*Math.min(rtt+400,2200));return}
+  startLock(10);setTimeout(()=>{sSeq++;const ok=Math.random()>.08;if(ok)sAck++;const pdr=(sAck/sSeq*100).toFixed(1);
+   if(ok)reply(`TX_OK|ACK|${sSeq}|RSSI:${sf===12?Math.round(-102-Math.random()*18):Math.round(-49-Math.random()*14)}|SNR:${sf===12?(-6-Math.random()*8).toFixed(1):(9+Math.random()).toFixed(1)}|PDR:${pdr}%`);
+   else reply(`NO_ACK|SEQ:${sSeq}|PDR:${pdr}%`)},rtt);return}
+ if(!wch){alert("Connect to LoRa-SOS-Node first (or enable the simulator).");return}
+ try{startLock(p==="BURST"?30:10);log(`TX -> ${p} (${n} B)`,"mu");const d=enc.encode(p+"\n");
+  wch.properties.writeWithoutResponse?await wch.writeValueWithoutResponse(d):await wch.writeValue(d)}
+ catch(e){clearLock();log("BLE write error: "+e.message,"r")}}
+$("bConn").onclick=async()=>{
+ if(!navigator.bluetooth){alert("Web Bluetooth needs Chrome (Android/Desktop) over HTTPS.");return}
+ try{dev=await navigator.bluetooth.requestDevice({filters:[{name:"LoRa-SOS-Node"},{services:[SVC]}],optionalServices:[SVC]});
+  dev.addEventListener("gattserverdisconnected",()=>{badge("bleB","DISCONNECTED","d");$("bConn").disabled=false;$("bDis").disabled=true;wch=null;clearLock();log("BLE disconnected.","y")});
+  const sv=await(await dev.gatt.connect()).getPrimaryService(SVC);wch=await sv.getCharacteristic(WR);nch=await sv.getCharacteristic(NF);
+  await nch.startNotifications();nch.addEventListener("characteristicvaluechanged",e=>{rx+=new TextDecoder().decode(e.target.value);const l=rx.split(/\r?\n/);rx=l.pop();l.forEach(reply)});
+  sim=false;$("bSim").textContent="Use Simulator";badge("bleB","CONNECTED","ok");$("bConn").disabled=true;$("bDis").disabled=false;log("Connected (NUS).","g")}
+ catch(e){log("BLE connect error: "+e.message,"r")}};
+$("bDis").onclick=()=>dev&&dev.gatt.connected&&dev.gatt.disconnect();
+$("bSim").onclick=()=>{sim=!sim;$("bSim").textContent=sim?"Stop Simulator":"Use Simulator";sim?badge("bleB","SIM (SF"+$("simSf").value+")","w"):badge("bleB","DISCONNECTED");log(sim?"Simulator active.":"Simulator stopped.","y")};
+function gps(){if(!navigator.geolocation){badge("gpsB","No GNSS");return}badge("gpsB","Acquiring…");
+ navigator.geolocation.getCurrentPosition(p=>{$("lat").value=p.coords.latitude.toFixed(4);$("lon").value=p.coords.longitude.toFixed(4);badge("gpsB","GNSS ±"+Math.round(p.coords.accuracy)+"m","ok");wires()},()=>badge("gpsB","Manual fallback","w"),{enableHighAccuracy:true,timeout:8000,maximumAge:10000})}
+$("bGps").onclick=gps;
+const sosP=o=>{const n=clean(o!=null?o:$("note").value,25),a=$("lat").value.trim()||"0",b=$("lon").value.trim()||"0";return n?`SOS:${a}:${b}:${n}`:`SOS:${a}:${b}`};
+function wires(){const s=sosP(),m="MSG:"+clean($("msg").value,45);
+ $("wSos").innerHTML=`<span>Wire: ${s}</span><span>${enc.encode(s).length}/60 B</span>`;$("wMsg").innerHTML=`<span>Wire: ${m}</span><span>${enc.encode(m).length}/60 B</span>`}
+["lat","lon","note","msg"].forEach(i=>$(i).oninput=wires);
+$("bSos").onclick=()=>send(sosP());
+$("bLoc").onclick=()=>send(`LOC:${$("lat").value.trim()}:${$("lon").value.trim()}`);
+$("bMsg").onclick=()=>{const c=clean($("msg").value,45);if(!c){alert("Type or dictate a message first.");return}send("MSG:"+c);$("msg").value="";wires()};
+$("bBurst").onclick=()=>send("BURST");
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+async function sttCheck(){if(!SR){badge("sttB","STT unsupported","d");return}
+ if(typeof SR.available==="function"){try{const s=await SR.available({langs:[$("lang").value],processLocally:true});
+  if(s==="available"){badge("sttB","Offline STT","ok");return}if(s==="downloadable"){badge("sttB","Offline pack avail.","w");return}}catch(_){}}
+ badge("sttB","Browser STT","ok")}
+$("lang").onchange=sttCheck;
+async function listen(max,cb){if(!SR){alert("Speech recognition needs Chrome/Edge.");return}
+ const l=$("lang").value,r=new SR();r.lang=l;r.interimResults=false;r.maxAlternatives=1;
+ if("processLocally" in r&&typeof SR.available==="function"){try{const s=await SR.available({langs:[l],processLocally:true});
+  if(s==="available")r.processLocally=true;else if(s==="downloadable"){log("Installing offline speech pack…","y");await SR.install({langs:[l],processLocally:true});r.processLocally=true}}catch(_){}}
+ badge("sttB","Listening…","d");
+ r.onresult=e=>{const c=clean(e.results[0][0].transcript,max);sttCheck();if(c)cb(c)};
+ r.onerror=e=>{log("Voice error: "+e.error,"r");sttCheck()};r.onend=sttCheck;r.start()}
+$("bVSos").onclick=()=>listen(25,c=>{$("note").value=c;wires();send(sosP(c))});
+$("bDict").onclick=()=>listen(45,c=>{$("msg").value=c;wires();log(`Dictated: "${c}" — tap Send Text.`,"g")});
+if("serviceWorker" in navigator&&(location.protocol==="https:"||location.hostname==="localhost"))navigator.serviceWorker.register("./sw.js").catch(()=>{});
+wires();sttCheck();
+</script></body></html>
