@@ -87,7 +87,7 @@ $("bCon").onclick=async()=>{if(!("serial" in navigator)){alert("Web Serial needs
  try{port=await navigator.serial.requestPort();await port.open({baudRate:115200});keep=true;$("bCon").disabled=true;$("bDis").disabled=false;badge("SERIAL CONNECTED","ok");
   const dec=new TextDecoderStream();port.readable.pipeTo(dec.writable).catch(()=>{});rd=dec.readable.getReader();let buf="";
   while(keep){const{value,done}=await rd.read();if(done)break;buf+=value;const ls=buf.split(/\r?\n/);buf=ls.pop();ls.forEach(handle)}}
- catch(e){log("raw","Serial error: "+e.message,"r")}};
+ catch(e){log("raw","Serial error: "+e.message,"r");badge("PORT ERROR","d");alert("Could not open serial port: "+e.message+"\n\nClose the Arduino Serial Monitor / other tabs using this port, replug the board, then try again.");try{port&&await port.close()}catch(_){}port=null;$("bCon").disabled=false;$("bDis").disabled=true}};
 $("bDis").onclick=async()=>{keep=false;try{rd&&await rd.cancel()}catch(_){}try{port&&await port.close()}catch(_){}port=rd=null;$("bCon").disabled=false;$("bDis").disabled=true;badge("OFFLINE")};
 // simulator
 let st=null,sq=0;
