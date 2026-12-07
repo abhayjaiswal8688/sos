@@ -1,5 +1,7 @@
 <!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#1F5C4A"><title>LoRa SOS</title>
 <link rel="manifest" href="manifest-tourist.json"><link rel="icon" href="icon.svg">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;600;800&display=swap" rel="stylesheet">
 <style>
 :root{--bg:#EDEFE6;--panel:#FBFBF7;--ink:#1B2B26;--mut:#5C6B64;--line:#D2D8C8;--pine:#1F5C4A;--teal:#0F7C8A;--sos:#E8481C;--sosd:#A8300E;--ok:#2E7D4F;--warn:#B7791F;--bad:#C62828;--f:"Bricolage Grotesque","Segoe UI Variable","Avenir Next",system-ui,sans-serif}
@@ -22,12 +24,12 @@ body{padding:14px;padding-bottom:calc(24px + env(safe-area-inset-bottom))}.app{m
 #sosBtn{width:100%;padding:26px 10px;margin-top:2px;font-size:1.5rem;font-weight:800;border-radius:22px;box-shadow:0 7px 0 var(--sosd);transition:transform .08s,box-shadow .08s}#sosBtn:active:not(:disabled){transform:translateY(5px);box-shadow:0 2px 0 var(--sosd)}
 .seg{display:flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}.seg button{flex:1;border:0;border-radius:0;font-size:.85rem}.seg button.on{background:var(--pine);color:#fff}
 .cnt{font-size:.74rem;color:var(--mut);text-align:right;margin:4px 0 8px}
+#tmap{height:210px;border-radius:10px;border:1px solid var(--line);margin-bottom:8px}
 #log{font:.78rem/1.4 ui-monospace,Menlo,monospace;background:#F1F3EA;border:1px solid var(--line);border-radius:8px;padding:8px;height:180px;overflow-y:auto}#log div{padding:2px 0;border-bottom:1px solid var(--line);word-break:break-word}
 details summary{cursor:pointer;color:var(--mut);font-weight:600}
 </style></head><body><div class="app">
 <div class="card"><h2>🛰️ LoRa SOS<span id="bleB" class="badge">NOT CONNECTED</span></h2>
 <div class="row"><button id="bConn" class="p">Connect to Device</button><button id="bDis" disabled>Disconnect</button></div></div>
-<div id="inbox" class="card" style="display:none"><h2>📨 From gateway<span id="ibN" class="badge">0</span></h2><div id="ibList"></div></div>
 <div id="stat">Ready. Connect to your device to begin.</div>
 
 <div class="card sosCard"><h2 style="color:var(--sosd)">🚨 Emergency</h2>
@@ -44,13 +46,14 @@ details summary{cursor:pointer;color:var(--mut);font-weight:600}
 <button id="bMsg" class="p tx" style="width:100%">Send Message</button></div>
 
 <div class="card"><h2>📍 My Location<span id="gpsB" class="badge">Not started</span></h2>
+<div id="tmap"></div>
 <div class="row"><input id="lat" value="28.7041" inputmode="decimal"><input id="lon" value="77.1025" inputmode="decimal"></div>
-<div id="accTxt" style="font-size:.85rem;color:var(--m);margin-bottom:8px">Accuracy: manual entry</div>
+<div id="accTxt" style="font-size:.85rem;color:var(--mut);margin-bottom:8px">Accuracy: manual entry (or tap/drag map)</div>
 <div class="row" style="margin-bottom:0"><button id="bGps">Start Live GPS</button><button id="bLoc" class="ok tx">Share Location</button></div></div>
 
 <div class="card"><h2>📡 Radio Mode<span id="pdr" class="badge">Delivery: --</span></h2>
 <div class="seg"><button id="sf7" class="on">SF7 fast</button><button id="sf12">SF12 long range</button></div>
-<div style="font-size:.78rem;color:var(--m);margin-top:6px" id="sfHint">Select the SF your boards were flashed with (LORA_SF). Used only for signal-quality labels.</div></div>
+<div style="font-size:.78rem;color:var(--mut);margin-top:6px" id="sfHint">Select the SF your boards were flashed with (LORA_SF). Used only for signal-quality labels.</div></div>
 
 <div class="card"><details><summary>Advanced &amp; Log</summary><div style="margin-top:10px">
 <div class="row"><button id="bBurst" class="tx">Run Range Test (Burst)</button><button id="bSim">Demo Mode: Off</button></div>
@@ -64,17 +67,12 @@ const badge=(id,t,c="")=>{$(id).textContent=t;$(id).className="badge "+c};
 function log(t,c=""){const d=document.createElement("div");d.className=c;d.textContent=`[${new Date().toLocaleTimeString("en-IN",{hour12:false})}] ${t}`;$("log").appendChild(d);$("log").scrollTop=1e9;if($("log").children.length>150)$("log").firstChild.remove()}
 const status=(t,c="")=>{$("stat").textContent=t;$("stat").className=c};
 function Q(r,sf){const m=r-(sf>=12?-140:-123),k=m>40?3:m>25?2:m>10?1:0;return{l:["Weak","Fair","Good","Excellent"][k],b:"▮".repeat(k+1)+"▯".repeat(3-k)}}
-let dev,wch,sim=false,rx="",lt=null,lr=0,acc=0,sf=7,sSeq=0,sAck=0,cd=null,watch=null,chipNote="";
+let dev,wch,sim=false,rx="",lt=null,lr=0,acc=0,sf=7,sSeq=0,sAck=0,cd=null,watch=null;
 const txDis=d=>document.querySelectorAll(".tx").forEach(b=>b.disabled=d);
 function clearLock(){clearInterval(lt);lt=null;txDis(false)}
 function startLock(s){clearLock();lr=s;txDis(true);status(`📡 Sending… waiting for gateway reply (${lr}s)`,"busy");lt=setInterval(()=>{lr--;if(lr<=0){clearLock();status("⏱ No reply yet. You can try again.","bad")}else $("stat").textContent=`📡 Sending… waiting for gateway reply (${lr}s)`},1000)}
 function markSf(){$("sf7").classList.toggle("on",sf===7);$("sf12").classList.toggle("on",sf===12)}
-let nb=0;
-function gwMsg(c){const t=c.split("|").slice(2).join("|");nb++;$("inbox").style.display="block";$("ibN").textContent=nb;
- const d=document.createElement("div");d.style.cssText="padding:9px 11px;margin-bottom:6px;border-left:5px solid var(--teal);background:#fff;border-radius:8px;font-weight:600";
- d.textContent=t+"  ("+new Date().toLocaleTimeString("en-IN",{hour12:false})+")";$("ibList").prepend(d);
- status("📨 Message from gateway: "+t,"ok");log(c,"g");try{navigator.vibrate&&navigator.vibrate([200,100,200])}catch(_){}}
-function reply(line){const c=line.trim();if(!c)return;if(c.startsWith("GW_MSG|")){gwMsg(c);return}const bs=c.match(/^BURST_START\|SF:(\d+)/);if(bs){sf=+bs[1]>=10?12:7;markSf()}log(c,c.startsWith("NO_ACK")||c.startsWith("CFG_FAIL")?"r":"g");
+function reply(line){const c=line.trim();if(!c)return;const bs=c.match(/^BURST_START\|SF:(\d+)/);if(bs){sf=+bs[1]>=10?12:7;markSf()}log(c,c.startsWith("NO_ACK")||c.startsWith("CFG_FAIL")?"r":"g");
  const pm=c.match(/PDR:([0-9.]+)%/);if(pm)badge("pdr","Delivery: "+pm[1]+"%");
  if(c.startsWith("TX_OK|")){clearLock();const r=c.match(/RSSI:(-?\d+)/);const q=r?Q(+r[1],sf):null;status(`✅ Delivered to gateway${q?` · Signal ${q.l} ${q.b}`:""}`,"ok")}
  else if(c.startsWith("NO_ACK|")){clearLock();status("❌ Not delivered. Move to open sky, point antenna up, and try again.","bad")}
@@ -99,13 +97,29 @@ $("bConn").onclick=async()=>{if(!navigator.bluetooth){status("⚠ Use Chrome on 
 $("bDis").onclick=()=>dev&&dev.gatt.connected&&dev.gatt.disconnect();
 $("bSim").onclick=()=>{sim=!sim;$("bSim").textContent="Demo Mode: "+(sim?"On":"Off");sim?badge("bleB","DEMO","w"):badge("bleB","NOT CONNECTED");status(sim?"Demo mode: no real radio is used.":"Demo mode off.")};
 $("sf7").onclick=()=>{sf=7;markSf()};$("sf12").onclick=()=>{sf=12;markSf()};
-// location
-function showAcc(){const a=acc;$("accTxt").textContent=a?`Accuracy: ±${a} m — ${a<=15?"Excellent":a<=50?"Good":"Poor, move to open sky"}`:"Accuracy: manual entry";badge("gpsB",a?"±"+a+" m":"Manual",a?(a<=15?"ok":a<=50?"w":"d"):"")}
+// Google Maps preview + location
+let tmap=null,tpin=null,tcirc=null;
+function setManualCoords(la,lo){$("lat").value=la.toFixed(5);$("lon").value=lo.toFixed(5);acc=0;showAcc();syncMap(false)}
+if(typeof L!=="undefined"){
+ const gMap=L.tileLayer("https://{s}.google.com/vt/lyrs=m&x={x}&y={y}&z={z}",{maxZoom:20,subdomains:["mt0","mt1","mt2","mt3"],attribution:"© Google Maps"});
+ const gSat=L.tileLayer("https://{s}.google.com/vt/lyrs=y&x={x}&y={y}&z={z}",{maxZoom:20,subdomains:["mt0","mt1","mt2","mt3"],attribution:"© Google Maps"});
+ const p0=[+$("lat").value,+$("lon").value];
+ tmap=L.map("tmap",{center:p0,zoom:16,layers:[gMap]});
+ L.control.layers({"Map":gMap,"Satellite":gSat}).addTo(tmap);
+ tpin=L.marker(p0,{draggable:true}).addTo(tmap);
+ tpin.on("dragend",()=>{const p=tpin.getLatLng();setManualCoords(p.lat,p.lng)});
+ tmap.on("click",e=>setManualCoords(e.latlng.lat,e.latlng.lng));
+}else $("tmap").style.display="none";
+function syncMap(pan){if(!tmap)return;const la=parseFloat($("lat").value),lo=parseFloat($("lon").value);if(isNaN(la)||isNaN(lo))return;
+ tpin.setLatLng([la,lo]);if(tcirc)tmap.removeLayer(tcirc);
+ if(acc>0)tcirc=L.circle([la,lo],{radius:acc,color:"#0F7C8A",weight:1,fillOpacity:.15}).addTo(tmap);
+ if(pan)tmap.setView([la,lo],Math.max(tmap.getZoom(),16))}
+function showAcc(){const a=acc;$("accTxt").textContent=a?`Accuracy: ±${a} m — ${a<=15?"Excellent":a<=50?"Good":"Poor, move to open sky"}`:"Accuracy: manual entry (or tap/drag map)";badge("gpsB",a?"±"+a+" m":"Manual",a?(a<=15?"ok":a<=50?"w":"d"):"")}
 $("bGps").onclick=()=>{if(!navigator.geolocation){status("⚠ GPS not available","bad");return}
  if(watch!=null){navigator.geolocation.clearWatch(watch);watch=null;$("bGps").textContent="Start Live GPS";badge("gpsB","Stopped");return}
  badge("gpsB","Searching…","w");$("bGps").textContent="Stop Live GPS";
- watch=navigator.geolocation.watchPosition(p=>{$("lat").value=p.coords.latitude.toFixed(5);$("lon").value=p.coords.longitude.toFixed(5);acc=Math.round(p.coords.accuracy);showAcc()},()=>{badge("gpsB","No fix — use manual","d")},{enableHighAccuracy:true,timeout:30000,maximumAge:5000})};
-["lat","lon"].forEach(i=>$(i).oninput=()=>{acc=0;showAcc()});
+ watch=navigator.geolocation.watchPosition(p=>{$("lat").value=p.coords.latitude.toFixed(5);$("lon").value=p.coords.longitude.toFixed(5);acc=Math.round(p.coords.accuracy);showAcc();syncMap(true)},()=>{badge("gpsB","No fix — use manual","d")},{enableHighAccuracy:true,timeout:30000,maximumAge:5000})};
+["lat","lon"].forEach(i=>$(i).oninput=()=>{acc=0;showAcc();syncMap(true)});
 const loc=()=>`${$("lat").value.trim()||"0"}:${$("lon").value.trim()||"0"}:${acc}`;
 $("bLoc").onclick=()=>send("LOC:"+loc());
 // SOS
