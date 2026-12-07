@@ -20,6 +20,10 @@ body{padding:14px;padding-bottom:calc(24px + env(safe-area-inset-bottom))}.app{m
 .row{display:flex;gap:8px;margin-bottom:8px;flex-wrap:wrap}.row>*{flex:1;min-width:90px}
 .chips{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}.chip{flex:none;padding:6px 13px;border-radius:99px;font-size:.84rem;font-weight:500;color:var(--mut)}.chip.on{background:var(--ink);border-color:var(--ink);color:#fff}
 #stat{border-radius:12px;padding:14px;margin-bottom:14px;background:var(--panel);border:1px solid var(--line);border-left:6px solid var(--mut);font-weight:600}#stat.ok{border-left-color:var(--ok);background:#E6F1EA}#stat.bad{border-left-color:var(--bad);background:#FAE6E1}#stat.busy{border-left-color:var(--warn);background:#FAF1D8}
+#gwBox{display:none;border-radius:12px;padding:13px 14px;margin-bottom:14px;background:#E7F5F7;border:1px solid #9AD3DC;border-left:6px solid var(--teal)}
+#gwBox.on{display:block}
+#gwMsgs{margin-top:6px;display:flex;flex-direction:column;gap:5px;font-size:.9rem}
+#gwMsgs div{background:#fff;padding:7px 10px;border-radius:8px;border:1px solid #CBE5EA}
 .sosCard{background:#FFF4EE;border:1px solid #F0C3B1}
 #sosBtn{width:100%;padding:26px 10px;margin-top:2px;font-size:1.5rem;font-weight:800;border-radius:22px;box-shadow:0 7px 0 var(--sosd);transition:transform .08s,box-shadow .08s}#sosBtn:active:not(:disabled){transform:translateY(5px);box-shadow:0 2px 0 var(--sosd)}
 .seg{display:flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}.seg button{flex:1;border:0;border-radius:0;font-size:.85rem}.seg button.on{background:var(--pine);color:#fff}
@@ -32,6 +36,14 @@ details summary{cursor:pointer;color:var(--mut);font-weight:600}
 <div class="card"><h2>🛰️ LoRa SOS<span id="bleB" class="badge">NOT CONNECTED</span></h2>
 <div class="row"><button id="bConn" class="p">Connect to Device</button><button id="bDis" disabled>Disconnect</button></div></div>
 <div id="stat">Ready. Connect to your device to begin.</div>
+
+<div id="gwBox">
+  <div style="display:flex;justify-content:space-between;align-items:center">
+    <strong style="color:var(--teal)">📨 Rescue Gateway Reply</strong>
+    <button id="bClrGw" style="padding:3px 9px;font-size:.75rem">Dismiss</button>
+  </div>
+  <div id="gwMsgs"></div>
+</div>
 
 <div class="card sosCard"><h2 style="color:var(--sosd)">🚨 Emergency</h2>
 <div class="chips" id="sosChips"></div>
@@ -46,6 +58,12 @@ details summary{cursor:pointer;color:var(--mut);font-weight:600}
 <div class="cnt"><span id="mc">0</span>/<span id="mMax">45</span></div>
 <button id="bMsg" class="p tx" style="width:100%">Send Message</button></div>
 
+<div class="card"><h2>📍 My Location (Offline GNSS)<span id="gpsB" class="badge">Starting…</span></h2>
+<div id="tmap"></div>
+<div class="row"><input id="lat" value="32.94170" inputmode="decimal"><input id="lon" value="74.95410" inputmode="decimal"></div>
+<div id="accTxt" style="font-size:.84rem;color:var(--mut);margin-bottom:8px">Acquiring satellite fix…</div>
+<div class="row" style="margin-bottom:0"><button id="bGps">Restart GNSS</button><button id="bLoc" class="ok tx">Share Location</button></div></div>
+
 <div class="card"><h2>🔒 E2E Encryption<span id="encB" class="badge">PLAINTEXT</span></h2>
 <div class="row" style="margin-bottom:4px"><input id="psk" type="password" placeholder="Shared team secret key (optional)" style="flex:4"><button id="bEye" style="flex:0 0 52px;min-width:52px">👁</button></div>
 <div style="font-size:.78rem;color:var(--mut)">When set, SOS, GPS, and messages are encrypted with AES-256-CTR + HMAC before LoRa transmission.</div></div>
@@ -55,12 +73,6 @@ details summary{cursor:pointer;color:var(--mut);font-weight:600}
 <button id="bAiInit" class="ok" style="width:100%;margin-bottom:8px">Download Offline AI (~110 MB)</button>
 <div class="row" style="margin-bottom:0"><input id="aiQ" placeholder="Ask first-aid / survival (e.g. ankle sprain)" style="flex:4"><button id="bAiAsk" class="p" style="flex:1">Ask</button></div>
 <div id="aiOut"></div></div>
-
-<div class="card"><h2>📍 My Location<span id="gpsB" class="badge">Not started</span></h2>
-<div id="tmap"></div>
-<div class="row"><input id="lat" value="28.7041" inputmode="decimal"><input id="lon" value="77.1025" inputmode="decimal"></div>
-<div id="accTxt" style="font-size:.85rem;color:var(--mut);margin-bottom:8px">Accuracy: manual entry (or tap/drag map)</div>
-<div class="row" style="margin-bottom:0"><button id="bGps">Start Live GPS</button><button id="bLoc" class="ok tx">Share Location</button></div></div>
 
 <div class="card"><h2>📡 Radio Mode<span id="pdr" class="badge">Delivery: --</span></h2>
 <div class="seg"><button id="sf7" class="on">SF7 fast</button><button id="sf12">SF12 long range</button></div>
@@ -72,14 +84,15 @@ details summary{cursor:pointer;color:var(--mut);font-weight:600}
 </div>
 <script>
 const SVC="6e400001-b5a3-f393-e0a9-e50e24dcca9e",WR="6e400002-b5a3-f393-e0a9-e50e24dcca9e",NF="6e400003-b5a3-f393-e0a9-e50e24dcca9e";
-const $=id=>document.getElementById(id),enc=new TextEncoder();
+const $=id=>document.getElementById(id),enc=new TextEncoder(),decTxt=new TextDecoder();
 const clean=(s,n)=>(s||"").replace(/[,|:\r\n]/g," ").replace(/\s+/g," ").trim().slice(0,n);
 const badge=(id,t,c="")=>{$(id).textContent=t;$(id).className="badge "+c};
 function log(t,c=""){const d=document.createElement("div");d.className=c;d.textContent=`[${new Date().toLocaleTimeString("en-IN",{hour12:false})}] ${t}`;$("log").appendChild(d);$("log").scrollTop=1e9;if($("log").children.length>150)$("log").firstChild.remove()}
 const status=(t,c="")=>{$("stat").textContent=t;$("stat").className=c};
 function Q(r,sf){const m=r-(sf>=12?-140:-123),k=m>40?3:m>25?2:m>10?1:0;return{l:["Weak","Fair","Good","Excellent"][k],b:"▮".repeat(k+1)+"▯".repeat(3-k)}}
-let dev,wch,sim=false,rx="",lt=null,lr=0,acc=0,sf=7,sSeq=0,sAck=0,cd=null,watch=null;
-// E2E Encryption (PBKDF2 -> AES-256-CTR + 32-bit HMAC-SHA256, packed <= 60 bytes total)
+let dev,wch,sim=false,rx="",lt=null,lr=0,acc=0,sf=7,sSeq=0,sAck=0,cd=null,watch=null,gpsRetry=null,pendingPrecisionSos=false;
+
+// E2E Encryption & Decryption (PBKDF2 -> AES-256-CTR + 32-bit HMAC-SHA256)
 let cryptoKeys=null,cachedPsk="";
 const hasKey=()=>!!$("psk").value.trim();
 const maxNote=()=>hasKey()?23:25,maxMsg=()=>hasKey()?33:45;
@@ -97,11 +110,12 @@ $("psk").value=localStorage.getItem("lora_psk")||"";
 $("psk").oninput=()=>{localStorage.setItem("lora_psk",$("psk").value);cryptoKeys=null;syncCaps()};
 $("bEye").onclick=()=>{$("psk").type=$("psk").type==="password"?"text":"password"};
 syncCaps();
+
 async function getKeys(pass){
   if(cryptoKeys&&cachedPsk===pass)return cryptoKeys;
   const base=await crypto.subtle.importKey("raw",enc.encode(pass),"PBKDF2",false,["deriveBits"]);
   const bits=await crypto.subtle.deriveBits({name:"PBKDF2",salt:enc.encode("lora-sos-e2e-v1"),iterations:60000,hash:"SHA-256"},base,512);
-  const aesKey=await crypto.subtle.importKey("raw",bits.slice(0,32),"AES-CTR",false,["encrypt"]);
+  const aesKey=await crypto.subtle.importKey("raw",bits.slice(0,32),"AES-CTR",false,["encrypt","decrypt"]);
   const macKey=await crypto.subtle.importKey("raw",bits.slice(32,64),{name:"HMAC",hash:"SHA-256"},false,["sign"]);
   cryptoKeys={aesKey,macKey};cachedPsk=pass;return cryptoKeys;
 }
@@ -123,6 +137,7 @@ function packPlain(p){
   return null;
 }
 const b64u=u=>btoa(String.fromCharCode(...u)).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
+const fromB64u=s=>{const b=s.replace(/-/g,"+").replace(/_/g,"/")+"===".slice((s.length+3)%4);const bin=atob(b),u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);return u};
 async function maybeEncrypt(p){
   const pass=$("psk").value.trim();if(!pass)return p;
   const plain=packPlain(p);if(!plain)return p;
@@ -136,38 +151,75 @@ async function maybeEncrypt(p){
   const wire=new Uint8Array(ivCt.length+4);wire.set(ivCt,0);wire.set(sig,ivCt.length);
   return "ENC:"+b64u(wire);
 }
+async function decryptDownlink(b64){
+  const pass=$("psk").value.trim();if(!pass)return "[Encrypted reply — enter key]";
+  const wire=fromB64u(b64);if(wire.length<9)throw new Error("Truncated");
+  const ivCt=wire.slice(0,wire.length-4),mac=wire.slice(wire.length-4);
+  const {aesKey,macKey}=await getKeys(pass);
+  const exp=new Uint8Array(await crypto.subtle.sign("HMAC",macKey,ivCt)).slice(0,4);
+  let diff=0;for(let i=0;i<4;i++)diff|=mac[i]^exp[i];
+  if(diff!==0)throw new Error("Key mismatch");
+  const ctr=new Uint8Array(16);ctr.set(ivCt.slice(0,4),0);
+  const plain=new Uint8Array(await crypto.subtle.decrypt({name:"AES-CTR",counter:ctr,length:64},aesKey,ivCt.slice(4)));
+  return plain[0]===3?decTxt.decode(plain.slice(1)):decTxt.decode(plain);
+}
+
+// Gateway reply UI + chime
+function showGatewayReply(txt){
+  $("gwBox").classList.add("on");
+  const d=document.createElement("div");
+  d.textContent=`[${new Date().toLocaleTimeString("en-IN",{hour12:false})}] ${txt}`;
+  $("gwMsgs").prepend(d);
+  try{const a=new(window.AudioContext||window.webkitAudioContext)(),o=a.createOscillator(),g=a.createGain();o.frequency.value=784;g.gain.setValueAtTime(.1,a.currentTime);g.gain.exponentialRampToValueAtTime(.001,a.currentTime+.25);o.connect(g);g.connect(a.destination);o.start();o.stop(a.currentTime+.26)}catch(_){}
+}
+$("bClrGw").onclick=()=>{$("gwBox").classList.remove("on");$("gwMsgs").innerHTML=""};
+
 const txDis=d=>document.querySelectorAll(".tx").forEach(b=>b.disabled=d);
 function clearLock(){clearInterval(lt);lt=null;txDis(false)}
 function startLock(s){clearLock();lr=s;txDis(true);status(`📡 Sending… waiting for gateway reply (${lr}s)`,"busy");lt=setInterval(()=>{lr--;if(lr<=0){clearLock();status("⏱ No reply yet. You can try again.","bad")}else $("stat").textContent=`📡 Sending… waiting for gateway reply (${lr}s)`},1000)}
 function markSf(){$("sf7").classList.toggle("on",sf===7);$("sf12").classList.toggle("on",sf===12)}
-function reply(line){const c=line.trim();if(!c)return;const bs=c.match(/^BURST_START\|SF:(\d+)/);if(bs){sf=+bs[1]>=10?12:7;markSf()}log(c,c.startsWith("NO_ACK")||c.startsWith("CFG_FAIL")?"r":"g");
- const pm=c.match(/PDR:([0-9.]+)%/);if(pm)badge("pdr","Delivery: "+pm[1]+"%");
- if(c.startsWith("TX_OK|")){clearLock();const r=c.match(/RSSI:(-?\d+)/);const q=r?Q(+r[1],sf):null;status(`✅ Delivered to gateway${q?` · Signal ${q.l} ${q.b}`:""}`,"ok")}
- else if(c.startsWith("NO_ACK|")){clearLock();status("❌ Not delivered. Move to open sky, point antenna up, and try again.","bad")}
- else if(c.startsWith("CFG|SF")){clearLock();sf=+c.slice(6);markSf();status(`✅ Range mode set: ${sf===12?"Long Range":"Nearby"} (both devices)`,"ok")}
- else if(c.startsWith("CFG_FAIL")){clearLock();status("❌ Could not reach gateway to switch mode. Mode unchanged.","bad")}
- else if(c.startsWith("BURST_DONE")){clearLock();status("✅ Range test finished","ok")}}
+async function reply(line){
+  const c=line.trim();if(!c)return;
+  const bs=c.match(/^BURST_START\|SF:(\d+)/);if(bs){sf=+bs[1]>=10?12:7;markSf()}
+  log(c,c.startsWith("NO_ACK")||c.startsWith("CFG_FAIL")?"r":"g");
+  const pm=c.match(/PDR:([0-9.]+)%/);if(pm)badge("pdr","Delivery: "+pm[1]+"%");
+  if(c.startsWith("TX_OK|")){clearLock();const r=c.match(/RSSI:(-?\d+)/);const q=r?Q(+r[1],sf):null;status(`✅ Delivered to gateway${q?` · Signal ${q.l} ${q.b}`:""}`,"ok")}
+  else if(c.startsWith("NO_ACK|")){clearLock();status("❌ Not delivered. Move to open sky, point antenna up, and try again.","bad")}
+  else if(c.startsWith("CFG|SF")){clearLock();sf=+c.slice(6);markSf();status(`✅ Range mode set: ${sf===12?"Long Range":"Nearby"} (both devices)`,"ok")}
+  else if(c.startsWith("CFG_FAIL")){clearLock();status("❌ Could not reach gateway to switch mode. Mode unchanged.","bad")}
+  else if(c.startsWith("BURST_DONE")){clearLock();status("✅ Range test finished","ok")}
+  else if(c.startsWith("RX|")){
+    let body=c.slice(3);
+    if(body.startsWith("ENC:")){try{body=await decryptDownlink(body.slice(4))}catch(e){body="🔒 "+e.message}}
+    else if(body.startsWith("MSG:"))body=body.slice(4);
+    showGatewayReply(body);
+  }
+}
 async function send(rawP){
- let p=rawP;
- try{p=await maybeEncrypt(rawP)}catch(e){status("❌ Encryption error: "+e.message,"bad");return}
- if(enc.encode(p).length>60){status("⚠ Message too long ("+enc.encode(p).length+"/60B)","bad");return}
- const lbl=p.startsWith("ENC:")?`${p} [🔒 ${rawP}]`:p;
- if(sim){log("DEMO TX -> "+lbl,"mu");const isCfg=/^SF\d+$/.test(p);startLock(isCfg?6:8);
-  setTimeout(()=>{if(isCfg){sf=+p.slice(2);reply("CFG|SF"+sf);return}sSeq++;const ok=Math.random()>.08;if(ok)sAck++;const pdr=(sAck/sSeq*100).toFixed(1);
-   ok?reply(`TX_OK|ACK|${sSeq}|RSSI:${sf===12?Math.round(-102-Math.random()*18):Math.round(-49-Math.random()*14)}|SNR:8.0|PDR:${pdr}%`):reply(`NO_ACK|SEQ:${sSeq}|PDR:${pdr}%`)},sf===12?3000:600);return}
- if(!wch){status("⚠ Connect to your device first (or turn on Demo Mode).","bad");return}
- try{startLock(/^SF\d+$/.test(p)?20:p==="BURST"?(sf===12?60:25):(sf===12?14:10));log("TX -> "+lbl,"mu");const d=enc.encode(p+"\n");wch.properties.writeWithoutResponse?await wch.writeValueWithoutResponse(d):await wch.writeValue(d)}
- catch(e){clearLock();status("❌ Bluetooth write failed: "+e.message,"bad")}}
+  let p=rawP;
+  try{p=await maybeEncrypt(rawP)}catch(e){status("❌ Encryption error: "+e.message,"bad");return}
+  if(enc.encode(p).length>60){status("⚠ Message too long ("+enc.encode(p).length+"/60B)","bad");return}
+  const lbl=p.startsWith("ENC:")?`${p} [🔒 ${rawP}]`:p;
+  if(sim){log("DEMO TX -> "+lbl,"mu");const isCfg=/^SF\d+$/.test(p);startLock(isCfg?6:8);
+    setTimeout(()=>{if(isCfg){sf=+p.slice(2);reply("CFG|SF"+sf);return}sSeq++;const ok=Math.random()>.08;if(ok)sAck++;const pdr=(sAck/sSeq*100).toFixed(1);
+      ok?reply(`TX_OK|ACK|${sSeq}|RSSI:${sf===12?Math.round(-102-Math.random()*18):Math.round(-49-Math.random()*14)}|SNR:8.0|PDR:${pdr}%`):reply(`NO_ACK|SEQ:${sSeq}|PDR:${pdr}%`);
+      if(ok&&rawP.startsWith("SOS:"))setTimeout(()=>reply("RX|MSG:Rescue team dispatched to your GPS"),1200)},sf===12?3000:600);return}
+  if(!wch){status("⚠ Connect to your device first (or turn on Demo Mode).","bad");return}
+  try{startLock(/^SF\d+$/.test(p)?20:p==="BURST"?(sf===12?60:25):(sf===12?14:10));log("TX -> "+lbl,"mu");const d=enc.encode(p+"\n");wch.properties.writeWithoutResponse?await wch.writeValueWithoutResponse(d):await wch.writeValue(d)}
+  catch(e){clearLock();status("❌ Bluetooth write failed: "+e.message,"bad")}
+}
+
 $("bConn").onclick=async()=>{if(!navigator.bluetooth){status("⚠ Use Chrome on Android (HTTPS) for Bluetooth.","bad");return}
- try{dev=await navigator.bluetooth.requestDevice({filters:[{name:"LoRa-SOS-Node"},{services:[SVC]}],optionalServices:[SVC]});
-  dev.addEventListener("gattserverdisconnected",()=>{badge("bleB","NOT CONNECTED","d");$("bConn").disabled=false;$("bDis").disabled=true;wch=null;clearLock();status("Bluetooth disconnected.","bad")});
-  const sv=await(await dev.gatt.connect()).getPrimaryService(SVC);wch=await sv.getCharacteristic(WR);const nch=await sv.getCharacteristic(NF);
-  await nch.startNotifications();nch.addEventListener("characteristicvaluechanged",e=>{rx+=new TextDecoder().decode(e.target.value);const l=rx.split(/\r?\n/);rx=l.pop();l.forEach(reply)});
-  sim=false;$("bSim").textContent="Demo Mode: Off";badge("bleB","CONNECTED","ok");$("bConn").disabled=true;$("bDis").disabled=false;status("✅ Connected to device. Ready.","ok")}
- catch(e){status("❌ Could not connect: "+e.message,"bad")}};
+  try{dev=await navigator.bluetooth.requestDevice({filters:[{name:"LoRa-SOS-Node"},{services:[SVC]}],optionalServices:[SVC]});
+    dev.addEventListener("gattserverdisconnected",()=>{badge("bleB","NOT CONNECTED","d");$("bConn").disabled=false;$("bDis").disabled=true;wch=null;clearLock();status("Bluetooth disconnected.","bad")});
+    const sv=await(await dev.gatt.connect()).getPrimaryService(SVC);wch=await sv.getCharacteristic(WR);const nch=await sv.getCharacteristic(NF);
+    await nch.startNotifications();nch.addEventListener("characteristicvaluechanged",e=>{rx+=new TextDecoder().decode(e.target.value);const l=rx.split(/\r?\n/);rx=l.pop();l.forEach(reply)});
+    sim=false;$("bSim").textContent="Demo Mode: Off";badge("bleB","CONNECTED","ok");$("bConn").disabled=true;$("bDis").disabled=false;status("✅ Connected to device. Ready.","ok")}
+  catch(e){status("❌ Could not connect: "+e.message,"bad")}};
 $("bDis").onclick=()=>dev&&dev.gatt.connected&&dev.gatt.disconnect();
 $("bSim").onclick=()=>{sim=!sim;$("bSim").textContent="Demo Mode: "+(sim?"On":"Off");sim?badge("bleB","DEMO","w"):badge("bleB","NOT CONNECTED");status(sim?"Demo mode: no real radio is used.":"Demo mode off.")};
 $("sf7").onclick=()=>{sf=7;markSf()};$("sf12").onclick=()=>{sf=12;markSf()};
+
 // Offline Web-Worker GenAI (Transformers.js + SmolLM2-135M-Instruct)
 let aiWorker=null,aiReady=false,aiSeq=0;const aiPending=new Map();
 const workerCode=`
@@ -264,52 +316,125 @@ $("bAiAsk").onclick=async()=>{
   }catch(e){$("aiOut").textContent="Error: "+e.message}
   $("bAiAsk").disabled=false;
 };
-// Google Maps preview + location
-let tmap=null,tpin=null,tcirc=null;
-function setManualCoords(la,lo){$("lat").value=la.toFixed(5);$("lon").value=lo.toFixed(5);acc=0;showAcc();syncMap(false)}
+
+// High-Precision Offline GNSS Engine (maximumAge:0 + 1/sigma^2 weighted filter + outlier rejection)
+let tmap=null,tpin=null,tcirc=null,gnssSamples=[],bestLockedAcc=Infinity,lastLockTime=0;
+try{
+  const savedFix=JSON.parse(localStorage.getItem("lora_last_fix"));
+  if(savedFix&&!isNaN(savedFix.lat)&&!isNaN(savedFix.lon)){
+    $("lat").value=savedFix.lat.toFixed(5);$("lon").value=savedFix.lon.toFixed(5);
+  }
+}catch(_){}
+
+function setManualCoords(la,lo){$("lat").value=la.toFixed(5);$("lon").value=lo.toFixed(5);acc=0;gnssSamples=[];showAcc();syncMap(false)}
 if(typeof L!=="undefined"){
- const gMap=L.tileLayer("https://{s}.google.com/vt/lyrs=m&x={x}&y={y}&z={z}",{maxZoom:20,subdomains:["mt0","mt1","mt2","mt3"],attribution:"© Google Maps"});
- const gSat=L.tileLayer("https://{s}.google.com/vt/lyrs=y&x={x}&y={y}&z={z}",{maxZoom:20,subdomains:["mt0","mt1","mt2","mt3"],attribution:"© Google Maps"});
- const p0=[+$("lat").value,+$("lon").value];
- tmap=L.map("tmap",{center:p0,zoom:16,layers:[gMap]});
- L.control.layers({"Map":gMap,"Satellite":gSat}).addTo(tmap);
- tpin=L.marker(p0,{draggable:true}).addTo(tmap);
- tpin.on("dragend",()=>{const p=tpin.getLatLng();setManualCoords(p.lat,p.lng)});
- tmap.on("click",e=>setManualCoords(e.latlng.lat,e.latlng.lng));
+  const gMap=L.tileLayer("https://{s}.google.com/vt/lyrs=m&x={x}&y={y}&z={z}",{maxZoom:20,subdomains:["mt0","mt1","mt2","mt3"],attribution:"© Google Maps"});
+  const gSat=L.tileLayer("https://{s}.google.com/vt/lyrs=y&x={x}&y={y}&z={z}",{maxZoom:20,subdomains:["mt0","mt1","mt2","mt3"],attribution:"© Google Maps"});
+  const p0=[+$("lat").value,+$("lon").value];
+  tmap=L.map("tmap",{center:p0,zoom:16,layers:[gMap]});
+  L.control.layers({"Map":gMap,"Satellite":gSat}).addTo(tmap);
+  tpin=L.marker(p0,{draggable:true}).addTo(tmap);
+  tpin.on("dragend",()=>{const p=tpin.getLatLng();setManualCoords(p.lat,p.lng)});
+  tmap.on("click",e=>setManualCoords(e.latlng.lat,e.latlng.lng));
 }else $("tmap").style.display="none";
+
 function syncMap(pan){if(!tmap)return;const la=parseFloat($("lat").value),lo=parseFloat($("lon").value);if(isNaN(la)||isNaN(lo))return;
- tpin.setLatLng([la,lo]);if(tcirc)tmap.removeLayer(tcirc);
- if(acc>0)tcirc=L.circle([la,lo],{radius:acc,color:"#0F7C8A",weight:1,fillOpacity:.15}).addTo(tmap);
- if(pan)tmap.setView([la,lo],Math.max(tmap.getZoom(),16))}
-function showAcc(){const a=acc;$("accTxt").textContent=a?`Accuracy: ±${a} m — ${a<=15?"Excellent":a<=50?"Good":"Poor, move to open sky"}`:"Accuracy: manual entry (or tap/drag map)";badge("gpsB",a?"±"+a+" m":"Manual",a?(a<=15?"ok":a<=50?"w":"d"):"")}
-$("bGps").onclick=()=>{if(!navigator.geolocation){status("⚠ GPS not available","bad");return}
- if(watch!=null){navigator.geolocation.clearWatch(watch);watch=null;$("bGps").textContent="Start Live GPS";badge("gpsB","Stopped");return}
- badge("gpsB","Searching…","w");$("bGps").textContent="Stop Live GPS";
- watch=navigator.geolocation.watchPosition(p=>{$("lat").value=p.coords.latitude.toFixed(5);$("lon").value=p.coords.longitude.toFixed(5);acc=Math.round(p.coords.accuracy);showAcc();syncMap(true)},()=>{badge("gpsB","No fix — use manual","d")},{enableHighAccuracy:true,timeout:30000,maximumAge:5000})};
-["lat","lon"].forEach(i=>$(i).oninput=()=>{acc=0;showAcc();syncMap(true)});
+  tpin.setLatLng([la,lo]);if(tcirc)tmap.removeLayer(tcirc);
+  if(acc>0)tcirc=L.circle([la,lo],{radius:acc,color:acc<=25?"#2E7D4F":"#B7791F",weight:1.5,fillOpacity:.15}).addTo(tmap);
+  if(pan)tmap.setView([la,lo],Math.max(tmap.getZoom(),17))}
+
+function showAcc(){
+  const a=acc;
+  if(!a){$("accTxt").textContent="Manual / saved coordinates (tap Restart GNSS for live satellites)";badge("gpsB","Manual");return}
+  if(a<=12){$("accTxt").textContent=`Accuracy: ±${a} m — 3D Satellite Lock (High Precision)`;badge("gpsB",`±${a} m · 3D LOCK`,"ok")}
+  else if(a<=30){$("accTxt").textContent=`Accuracy: ±${a} m — Good GNSS Fix`;badge("gpsB",`±${a} m · GOOD`,"ok")}
+  else if(a<=80){$("accTxt").textContent=`Accuracy: ±${a} m — Weak fix (step into open sky)`;badge("gpsB",`±${a} m · COARSE`,"w")}
+  else{$("accTxt").textContent=`Accuracy: ±${a} m — Cell/Multipath spike (waiting for satellites…)`;badge("gpsB",`±${a} m · LOCKING`,"d")}
+}
+
+function processGnssPosition(p){
+  const la=p.coords.latitude,lo=p.coords.longitude,rawAcc=Math.round(p.coords.accuracy||999),nowMs=Date.now();
+  // Reject coarse cell/Wi-Fi spikes (>60m) if we already have a recent satellite lock (<=25m within 45s)
+  if(rawAcc>60&&bestLockedAcc<=25&&(nowMs-lastLockTime)<45000){
+    log(`Ignored coarse GNSS spike (±${rawAcc} m) while locked at ±${bestLockedAcc} m`,"mu");
+    return;
+  }
+  gnssSamples.push({la,lo,acc:rawAcc,t:nowMs});
+  gnssSamples=gnssSamples.filter(s=>(nowMs-s.t)<20000).slice(-6);
+  // Inverse-variance (1/sigma^2) weighted fusion so sharp satellite fixes dominate noisy ones
+  let wSum=0,latSum=0,lonSum=0,minAcc=Infinity;
+  for(const s of gnssSamples){
+    const w=1/Math.pow(Math.max(s.acc,3),2);
+    wSum+=w;latSum+=s.la*w;lonSum+=s.lo*w;
+    if(s.acc<minAcc)minAcc=s.acc;
+  }
+  const fLat=latSum/wSum,fLon=lonSum/wSum;
+  acc=Math.round(minAcc);
+  if(acc<=25){bestLockedAcc=acc;lastLockTime=nowMs}
+  $("lat").value=fLat.toFixed(5);$("lon").value=fLon.toFixed(5);
+  try{localStorage.setItem("lora_last_fix",JSON.stringify({lat:fLat,lon:fLon,acc}))}catch(_){}
+  showAcc();syncMap(true);
+
+  // If SOS was sent while GPS was still coarse, automatically send refined coordinates once locked <= 20m
+  if(pendingPrecisionSos&&acc<=20&&!lt){
+    pendingPrecisionSos=false;
+    status(`🎯 GNSS locked (±${acc} m) — sending refined SOS location…`,"ok");
+    send("LOC:"+loc());
+  }
+}
+
+function startGnss(){
+  if(!navigator.geolocation){badge("gpsB","No GPS","d");return}
+  if(watch!=null){navigator.geolocation.clearWatch(watch);watch=null}
+  clearTimeout(gpsRetry);
+  badge("gpsB","Locking satellites…","w");
+  watch=navigator.geolocation.watchPosition(
+    processGnssPosition,
+    err=>{
+      badge("gpsB","Searching sky…","w");
+      $("accTxt").textContent=`Cold GNSS search (${err.message}) — keep phone near open sky…`;
+      if(watch!=null){navigator.geolocation.clearWatch(watch);watch=null}
+      gpsRetry=setTimeout(startGnss,1500);
+    },
+    {enableHighAccuracy:true,maximumAge:0,timeout:20000}
+  );
+}
+$("bGps").onclick=()=>{gnssSamples=[];bestLockedAcc=Infinity;startGnss()};
+["lat","lon"].forEach(i=>$(i).oninput=()=>{acc=0;gnssSamples=[];showAcc();syncMap(true)});
 const loc=()=>`${$("lat").value.trim()||"0"}:${$("lon").value.trim()||"0"}:${acc}`;
-$("bLoc").onclick=()=>send("LOC:"+loc());
+
+$("bLoc").onclick=async()=>{
+  if(watch!=null&&acc>30){
+    status(`🎯 Refining GNSS accuracy (currently ±${acc} m)…`,"busy");
+    for(let i=0;i<12;i++){await new Promise(r=>setTimeout(r,500));if(acc>0&&acc<=30)break}
+  }
+  send("LOC:"+loc());
+};
+
 // SOS
 const sosP=n=>{n=clean(n!=null?n:($("note").value),maxNote());return n?`SOS:${loc()}:${n}`:`SOS:${loc()}`};
 ["Injured","Lost","Medical help","Trapped","Fire","Unsafe area"].forEach(t=>{const b=document.createElement("button");b.className="chip";b.textContent=t;b.onclick=()=>{document.querySelectorAll("#sosChips .chip").forEach(x=>x.classList.remove("on"));b.classList.add("on");$("note").value=t.slice(0,maxNote());$("nc").textContent=$("note").value.length};$("sosChips").appendChild(b)});
 $("note").oninput=()=>{$("nc").textContent=$("note").value.length;document.querySelectorAll("#sosChips .chip").forEach(x=>x.classList.remove("on"))};
 $("sosBtn").onclick=()=>{if(cd){clearInterval(cd);cd=null;$("sosBtn").textContent="SEND SOS";status("SOS cancelled.");return}
- let n=3;$("sosBtn").disabled=false;$("sosBtn").textContent=`Sending in ${n}… TAP TO CANCEL`;
- cd=setInterval(()=>{n--;if(n>0){$("sosBtn").textContent=`Sending in ${n}… TAP TO CANCEL`;return}clearInterval(cd);cd=null;$("sosBtn").textContent="SEND SOS";send(sosP())},1000)};
-// messages
+  let n=3;$("sosBtn").disabled=false;$("sosBtn").textContent=`Sending in ${n}… TAP TO CANCEL`;
+  cd=setInterval(()=>{n--;if(n>0){$("sosBtn").textContent=`Sending in ${n}… TAP TO CANCEL`;return}clearInterval(cd);cd=null;$("sosBtn").textContent="SEND SOS";if(acc===0||acc>20)pendingPrecisionSos=true;send(sosP())},1000)};
+
+// Messages
 ["I am safe","Need water","Send help soon","At checkpoint","Battery low"].forEach(t=>{const b=document.createElement("button");b.className="chip";b.textContent=t;b.onclick=()=>{$("msg").value=t.slice(0,maxMsg());$("mc").textContent=$("msg").value.length};$("msgChips").appendChild(b)});
 $("msg").oninput=()=>$("mc").textContent=$("msg").value.length;
 $("bMsg").onclick=()=>{const c=clean($("msg").value,maxMsg());if(!c){status("⚠ Type or choose a message first.","bad");return}send("MSG:"+c);$("msg").value="";$("mc").textContent=0};
 $("bBurst").onclick=()=>send("BURST");
-// voice
+
+// Voice
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition,LANG="en-IN";
 async function sttCheck(){if(!SR){badge("sttB","No voice","d");return}if(typeof SR.available==="function"){try{const s=await SR.available({langs:[LANG],processLocally:true});if(s==="available"){badge("sttB","Offline voice","ok");return}}catch(_){}}badge("sttB","Voice ready","ok")}
 async function listen(cb){if(!SR){status("⚠ Voice needs Chrome.","bad");return}const r=new SR();r.lang=LANG;r.interimResults=false;
- if("processLocally" in r&&typeof SR.available==="function"){try{const s=await SR.available({langs:[LANG],processLocally:true});if(s==="available")r.processLocally=true}catch(_){}}
- badge("sttB","Listening…","d");r.onresult=e=>{const raw=e.results[0][0].transcript;sttCheck();if(raw)cb(raw)};r.onerror=e=>{status("Voice error: "+e.error,"bad");sttCheck()};r.onend=sttCheck;r.start()}
+  if("processLocally" in r&&typeof SR.available==="function"){try{const s=await SR.available({langs:[LANG],processLocally:true});if(s==="available")r.processLocally=true}catch(_){}}
+  badge("sttB","Listening…","d");r.onresult=e=>{const raw=e.results[0][0].transcript;sttCheck();if(raw)cb(raw)};r.onerror=e=>{status("Voice error: "+e.error,"bad");sttCheck()};r.onend=sttCheck;r.start()}
 $("bVSos").onclick=()=>listen(async raw=>{
   const c=await smartCompress(raw,maxNote());
   $("note").value=c;$("nc").textContent=c.length;
+  if(acc===0||acc>20)pendingPrecisionSos=true;
   send(sosP(c));
 });
 $("bDict").onclick=()=>listen(async raw=>{
@@ -318,5 +443,5 @@ $("bDict").onclick=()=>listen(async raw=>{
   status(`🎤 Heard: "${c}" — tap Send Message.`);
 });
 if("serviceWorker" in navigator&&(location.protocol==="https:"||location.hostname==="localhost"))navigator.serviceWorker.register("./sw.js").catch(()=>{});
-sttCheck();showAcc();
+sttCheck();showAcc();startGnss();
 </script></body></html>
