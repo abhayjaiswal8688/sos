@@ -25,6 +25,7 @@ body{padding:14px;padding-bottom:calc(24px + env(safe-area-inset-bottom))}.app{m
 .seg{display:flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}.seg button{flex:1;border:0;border-radius:0;font-size:.85rem}.seg button.on{background:var(--pine);color:#fff}
 .cnt{font-size:.74rem;color:var(--mut);text-align:right;margin:4px 0 8px}
 #tmap{height:210px;border-radius:10px;border:1px solid var(--line);margin-bottom:8px}
+#aiOut{font-size:.88rem;line-height:1.45;background:#fff;border:1px solid var(--line);border-radius:9px;padding:10px;margin-top:8px;display:none;white-space:pre-wrap}
 #log{font:.78rem/1.4 ui-monospace,Menlo,monospace;background:#F1F3EA;border:1px solid var(--line);border-radius:8px;padding:8px;height:180px;overflow-y:auto}#log div{padding:2px 0;border-bottom:1px solid var(--line);word-break:break-word}
 details summary{cursor:pointer;color:var(--mut);font-weight:600}
 </style></head><body><div class="app">
@@ -44,6 +45,12 @@ details summary{cursor:pointer;color:var(--mut);font-weight:600}
 <div class="row" style="margin-bottom:2px"><input id="msg" maxlength="45" placeholder="Type a short message" style="flex:4"><button id="bDict" class="w" style="flex:0 0 52px;min-width:52px">🎤</button></div>
 <div class="cnt"><span id="mc">0</span>/45</div>
 <button id="bMsg" class="p tx" style="width:100%">Send Message</button></div>
+
+<div class="card"><h2>🧠 Offline AI Survival &amp; Triage<span id="aiB" class="badge">NOT CACHED</span></h2>
+<div style="font-size:.82rem;color:var(--mut);margin-bottom:8px">Auto-compresses long spoken SOS reports into 25-char LoRa packets and answers first-aid questions with zero internet.</div>
+<button id="bAiInit" class="ok" style="width:100%;margin-bottom:8px">Download Offline AI (~110 MB)</button>
+<div class="row" style="margin-bottom:0"><input id="aiQ" placeholder="Ask first-aid / survival (e.g. ankle sprain)" style="flex:4"><button id="bAiAsk" class="p" style="flex:1">Ask</button></div>
+<div id="aiOut"></div></div>
 
 <div class="card"><h2>📍 My Location<span id="gpsB" class="badge">Not started</span></h2>
 <div id="tmap"></div>
@@ -97,6 +104,102 @@ $("bConn").onclick=async()=>{if(!navigator.bluetooth){status("⚠ Use Chrome on 
 $("bDis").onclick=()=>dev&&dev.gatt.connected&&dev.gatt.disconnect();
 $("bSim").onclick=()=>{sim=!sim;$("bSim").textContent="Demo Mode: "+(sim?"On":"Off");sim?badge("bleB","DEMO","w"):badge("bleB","NOT CONNECTED");status(sim?"Demo mode: no real radio is used.":"Demo mode off.")};
 $("sf7").onclick=()=>{sf=7;markSf()};$("sf12").onclick=()=>{sf=12;markSf()};
+// Offline Web-Worker GenAI (Transformers.js + SmolLM2-135M-Instruct)
+let aiWorker=null,aiReady=false,aiSeq=0;const aiPending=new Map();
+const workerCode=`
+import { pipeline, env } from "https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2";
+env.allowLocalModels = false;
+let gen = null;
+self.onmessage = async (e) => {
+  const { id, type, system, prompt, maxTokens } = e.data;
+  try {
+    if (type === "init") {
+      if (!gen) {
+        const dev = (typeof navigator !== "undefined" && navigator.gpu) ? "webgpu" : "wasm";
+        gen = await pipeline("text-generation", "HuggingFaceTB/SmolLM2-135M-Instruct", {
+          dtype: "q4",
+          device: dev,
+          progress_callback: (p) => self.postMessage({ type: "prog", p })
+        });
+      }
+      self.postMessage({ id, type: "ready" });
+    } else if (type === "ask") {
+      if (!gen) throw new Error("Model not loaded");
+      const out = await gen(
+        [{ role: "system", content: system }, { role: "user", content: prompt }],
+        { max_new_tokens: maxTokens || 80, do_sample: false }
+      );
+      const text = out[0].generated_text.at(-1).content.trim();
+      self.postMessage({ id, type: "res", text });
+    }
+  } catch (err) {
+    self.postMessage({ id, type: "err", msg: err.message });
+  }
+};`;
+function ensureWorker(){
+  if(aiWorker)return;
+  aiWorker=new Worker(URL.createObjectURL(new Blob([workerCode],{type:"application/javascript"})),{type:"module"});
+  aiWorker.onmessage=e=>{
+    const d=e.data;
+    if(d.type==="prog"&&d.p&&typeof d.p.progress==="number"){
+      badge("aiB",`Caching ${Math.round(d.p.progress)}%`,"w");
+    }else if(d.id&&aiPending.has(d.id)){
+      const{res,rej}=aiPending.get(d.id);aiPending.delete(d.id);
+      d.type==="err"?rej(new Error(d.msg)):res(d.text);
+    }
+  };
+}
+function runAi(payload,timeoutMs=12000){
+  ensureWorker();
+  return new Promise((res,rej)=>{
+    const id=++aiSeq;
+    const t=setTimeout(()=>{aiPending.delete(id);rej(new Error("AI timeout"))},timeoutMs);
+    aiPending.set(id,{res:v=>{clearTimeout(t);res(v)},rej:e=>{clearTimeout(t);rej(e)}});
+    aiWorker.postMessage({id,...payload});
+  });
+}
+async function loadAi(){
+  $("bAiInit").disabled=true;badge("aiB","Loading…","w");
+  try{
+    await runAi({type:"init"},180000);
+    aiReady=true;localStorage.setItem("lora_ai_cached","1");
+    badge("aiB","AI READY (OFFLINE)","ok");$("bAiInit").textContent="✅ Offline AI Ready";
+  }catch(e){
+    badge("aiB","AI UNAVAILABLE","d");$("bAiInit").disabled=false;
+    status("⚠ Offline AI failed to load: "+e.message,"bad");
+  }
+}
+$("bAiInit").onclick=loadAi;
+if(localStorage.getItem("lora_ai_cached")==="1")loadAi();
+async function smartCompress(rawText,maxLen){
+  const trimmed=clean(rawText,maxLen);
+  if(!aiReady||rawText.trim().length<=maxLen)return trimmed;
+  try{
+    const out=await runAi({
+      type:"ask",
+      system:`Compress emergency speech into at most ${maxLen} characters. Output ONLY the short English keywords, no quotes or punctuation.`,
+      prompt:rawText,
+      maxTokens:16
+    },4500);
+    const c=clean(out,maxLen);
+    return c.length>=3?c:trimmed;
+  }catch(_){return trimmed;}
+}
+$("bAiAsk").onclick=async()=>{
+  const q=$("aiQ").value.trim();if(!q)return;
+  if(!aiReady){status("⚠ Tap 'Download Offline AI' while online first.","bad");return}
+  $("bAiAsk").disabled=true;$("aiOut").style.display="block";$("aiOut").textContent="Thinking offline…";
+  try{
+    const ans=await runAi({
+      type:"ask",
+      system:"You are an offline wilderness first-aid & survival assistant. Give 3 concise, safe bullet steps under 60 words.",
+      prompt:q,
+      maxTokens:95
+    },20000);
+    $("aiOut").textContent=ans;
+  }catch(e){$("aiOut").textContent="Error: "+e.message}
+  $("bAiAsk").disabled=false;
+};
 // Google Maps preview + location
 let tmap=null,tpin=null,tcirc=null;
 function setManualCoords(la,lo){$("lat").value=la.toFixed(5);$("lon").value=lo.toFixed(5);acc=0;showAcc();syncMap(false)}
@@ -134,14 +237,22 @@ $("sosBtn").onclick=()=>{if(cd){clearInterval(cd);cd=null;$("sosBtn").textConten
 $("msg").oninput=()=>$("mc").textContent=$("msg").value.length;
 $("bMsg").onclick=()=>{const c=clean($("msg").value,45);if(!c){status("⚠ Type or choose a message first.","bad");return}send("MSG:"+c);$("msg").value="";$("mc").textContent=0};
 $("bBurst").onclick=()=>send("BURST");
-// voice
+// voice (with AI compression when > 25/45 chars)
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition,LANG="en-IN";
 async function sttCheck(){if(!SR){badge("sttB","No voice","d");return}if(typeof SR.available==="function"){try{const s=await SR.available({langs:[LANG],processLocally:true});if(s==="available"){badge("sttB","Offline voice","ok");return}}catch(_){}}badge("sttB","Voice ready","ok")}
-async function listen(max,cb){if(!SR){status("⚠ Voice needs Chrome.","bad");return}const r=new SR();r.lang=LANG;r.interimResults=false;
+async function listen(cb){if(!SR){status("⚠ Voice needs Chrome.","bad");return}const r=new SR();r.lang=LANG;r.interimResults=false;
  if("processLocally" in r&&typeof SR.available==="function"){try{const s=await SR.available({langs:[LANG],processLocally:true});if(s==="available")r.processLocally=true}catch(_){}}
- badge("sttB","Listening…","d");r.onresult=e=>{const c=clean(e.results[0][0].transcript,max);sttCheck();if(c)cb(c)};r.onerror=e=>{status("Voice error: "+e.error,"bad");sttCheck()};r.onend=sttCheck;r.start()}
-$("bVSos").onclick=()=>listen(25,c=>{$("note").value=c;$("nc").textContent=c.length;send(sosP(c))});
-$("bDict").onclick=()=>listen(45,c=>{$("msg").value=c;$("mc").textContent=c.length;status(`🎤 Heard: "${c}" — tap Send Message.`)});
+ badge("sttB","Listening…","d");r.onresult=e=>{const raw=e.results[0][0].transcript;sttCheck();if(raw)cb(raw)};r.onerror=e=>{status("Voice error: "+e.error,"bad");sttCheck()};r.onend=sttCheck;r.start()}
+$("bVSos").onclick=()=>listen(async raw=>{
+  const c=await smartCompress(raw,25);
+  $("note").value=c;$("nc").textContent=c.length;
+  send(sosP(c));
+});
+$("bDict").onclick=()=>listen(async raw=>{
+  const c=await smartCompress(raw,45);
+  $("msg").value=c;$("mc").textContent=c.length;
+  status(`🎤 Heard: "${c}" — tap Send Message.`);
+});
 if("serviceWorker" in navigator&&(location.protocol==="https:"||location.hostname==="localhost"))navigator.serviceWorker.register("./sw.js").catch(()=>{});
 sttCheck();showAcc();
 </script></body></html>
