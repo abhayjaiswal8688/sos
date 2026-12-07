@@ -66,14 +66,14 @@ let sir=null,ac=null;function siren(){if(sir)return;try{ac=ac||new(window.AudioC
 $("bAck").onclick=()=>{clearInterval(sir);sir=null;$("sos").classList.remove("on")};
 const alarm=m=>{$("sosT").textContent=m;$("sos").classList.add("on");siren()};
 // map
-let map=null,gwM=null,tM=null,tC=null,line=null,pl=null,crumbs=[],last=null,gw=[28.7041,77.1025];
-try{const s=JSON.parse(localStorage.getItem("gw"));if(s)gw=s}catch(_){}
+let map=null,gwM=null,tM=null,tC=null,line=null,pl=null,crumbs=[],last=null,gw=[32.9412,74.9531];
+try{const s=JSON.parse(localStorage.getItem("gw2"));if(s)gw=s}catch(_){}
 if(typeof L!=="undefined"){map=L.map("map").setView(gw,16);L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:"© OpenStreetMap"}).addTo(map);
  pl=L.polyline([],{color:"#0F7C8A",weight:3}).addTo(map);line=L.polyline([],{color:"#5C6B64",weight:2,dashArray:"6 6"}).addTo(map);
  gwM=L.marker(gw,{draggable:true,icon:L.divIcon({html:'<div class="gw">G</div>',className:"",iconSize:[26,26]})}).addTo(map).bindTooltip("Gateway (drag to move)");
  gwM.on("dragend",()=>setGw([gwM.getLatLng().lat,gwM.getLatLng().lng]))}
 else $("map").innerHTML="<p style='padding:16px;color:#5C6B64'>Map library unavailable offline.</p>";
-function setGw(p){gw=p;try{localStorage.setItem("gw",JSON.stringify(gw))}catch(_){}if(gwM)gwM.setLatLng(gw);refreshDist()}
+function setGw(p){gw=p;try{localStorage.setItem("gw2",JSON.stringify(gw))}catch(_){}if(gwM)gwM.setLatLng(gw);refreshDist()}
 $("bMe").onclick=()=>navigator.geolocation?navigator.geolocation.getCurrentPosition(p=>{setGw([p.coords.latitude,p.coords.longitude]);if(map)map.setView(gw,17)},()=>alert("Location unavailable — drag the blue G instead."),{enableHighAccuracy:true,timeout:15000}):alert("No geolocation — drag the blue G.");
 function refreshDist(){if(!last)return;const d=hav(gw[0],gw[1],last[0],last[1]);$("dist").textContent=d>=1000?(d/1000).toFixed(2)+" km":Math.round(d)+" m";$("distS").textContent="Straight-line from gateway";if(line)line.setLatLngs([gw,last])}
 function pin(lat,lon,label,sos,a){if(isNaN(lat)||isNaN(lon))return;last=[lat,lon];$("accv").textContent=a?"±"+a+" m":"Manual";$("accv").style.color=a?(a<=15?"#2E7D4F":a<=50?"#B7791F":"#C62828"):"";refreshDist();if(!map)return;
