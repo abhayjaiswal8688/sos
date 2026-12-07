@@ -36,18 +36,22 @@ details summary{cursor:pointer;color:var(--mut);font-weight:600}
 <div class="card sosCard"><h2 style="color:var(--sosd)">🚨 Emergency</h2>
 <div class="chips" id="sosChips"></div>
 <input id="note" maxlength="25" placeholder="Or type what's wrong (optional)" style="width:100%">
-<div class="cnt"><span id="nc">0</span>/25</div>
+<div class="cnt"><span id="nc">0</span>/<span id="nMax">25</span></div>
 <button id="sosBtn" class="d tx">SEND SOS</button>
 <div class="row" style="margin-top:8px;margin-bottom:0"><button id="bVSos" class="w tx">🎤 Speak &amp; Send SOS</button></div></div>
 
 <div class="card"><h2>💬 Message<span id="sttB" class="badge">…</span></h2>
 <div class="chips" id="msgChips"></div>
 <div class="row" style="margin-bottom:2px"><input id="msg" maxlength="45" placeholder="Type a short message" style="flex:4"><button id="bDict" class="w" style="flex:0 0 52px;min-width:52px">🎤</button></div>
-<div class="cnt"><span id="mc">0</span>/45</div>
+<div class="cnt"><span id="mc">0</span>/<span id="mMax">45</span></div>
 <button id="bMsg" class="p tx" style="width:100%">Send Message</button></div>
 
+<div class="card"><h2>🔒 E2E Encryption<span id="encB" class="badge">PLAINTEXT</span></h2>
+<div class="row" style="margin-bottom:4px"><input id="psk" type="password" placeholder="Shared team secret key (optional)" style="flex:4"><button id="bEye" style="flex:0 0 52px;min-width:52px">👁</button></div>
+<div style="font-size:.78rem;color:var(--mut)">When set, SOS, GPS, and messages are encrypted with AES-256-CTR + HMAC before LoRa transmission.</div></div>
+
 <div class="card"><h2>🧠 Offline AI Survival &amp; Triage<span id="aiB" class="badge">NOT CACHED</span></h2>
-<div style="font-size:.82rem;color:var(--mut);margin-bottom:8px">Auto-compresses long spoken SOS reports into 25-char LoRa packets and answers first-aid questions with zero internet.</div>
+<div style="font-size:.82rem;color:var(--mut);margin-bottom:8px">Auto-compresses long spoken SOS reports into compact LoRa packets and answers first-aid questions offline.</div>
 <button id="bAiInit" class="ok" style="width:100%;margin-bottom:8px">Download Offline AI (~110 MB)</button>
 <div class="row" style="margin-bottom:0"><input id="aiQ" placeholder="Ask first-aid / survival (e.g. ankle sprain)" style="flex:4"><button id="bAiAsk" class="p" style="flex:1">Ask</button></div>
 <div id="aiOut"></div></div>
@@ -75,6 +79,63 @@ function log(t,c=""){const d=document.createElement("div");d.className=c;d.textC
 const status=(t,c="")=>{$("stat").textContent=t;$("stat").className=c};
 function Q(r,sf){const m=r-(sf>=12?-140:-123),k=m>40?3:m>25?2:m>10?1:0;return{l:["Weak","Fair","Good","Excellent"][k],b:"▮".repeat(k+1)+"▯".repeat(3-k)}}
 let dev,wch,sim=false,rx="",lt=null,lr=0,acc=0,sf=7,sSeq=0,sAck=0,cd=null,watch=null;
+// E2E Encryption (PBKDF2 -> AES-256-CTR + 32-bit HMAC-SHA256, packed <= 60 bytes total)
+let cryptoKeys=null,cachedPsk="";
+const hasKey=()=>!!$("psk").value.trim();
+const maxNote=()=>hasKey()?23:25,maxMsg=()=>hasKey()?33:45;
+function syncCaps(){
+  const nm=maxNote(),mm=maxMsg();
+  $("note").maxLength=nm;$("nMax").textContent=nm;
+  if($("note").value.length>nm)$("note").value=$("note").value.slice(0,nm);
+  $("nc").textContent=$("note").value.length;
+  $("msg").maxLength=mm;$("mMax").textContent=mm;
+  if($("msg").value.length>mm)$("msg").value=$("msg").value.slice(0,mm);
+  $("mc").textContent=$("msg").value.length;
+  hasKey()?badge("encB","AES-256 ENCRYPTED","ok"):badge("encB","PLAINTEXT");
+}
+$("psk").value=localStorage.getItem("lora_psk")||"";
+$("psk").oninput=()=>{localStorage.setItem("lora_psk",$("psk").value);cryptoKeys=null;syncCaps()};
+$("bEye").onclick=()=>{$("psk").type=$("psk").type==="password"?"text":"password"};
+syncCaps();
+async function getKeys(pass){
+  if(cryptoKeys&&cachedPsk===pass)return cryptoKeys;
+  const base=await crypto.subtle.importKey("raw",enc.encode(pass),"PBKDF2",false,["deriveBits"]);
+  const bits=await crypto.subtle.deriveBits({name:"PBKDF2",salt:enc.encode("lora-sos-e2e-v1"),iterations:60000,hash:"SHA-256"},base,512);
+  const aesKey=await crypto.subtle.importKey("raw",bits.slice(0,32),"AES-CTR",false,["encrypt"]);
+  const macKey=await crypto.subtle.importKey("raw",bits.slice(32,64),{name:"HMAC",hash:"SHA-256"},false,["sign"]);
+  cryptoKeys={aesKey,macKey};cachedPsk=pass;return cryptoKeys;
+}
+function packPlain(p){
+  const parts=p.split(":"),kind=parts[0];
+  if((kind==="SOS"||kind==="LOC")&&parts.length>=4){
+    const noteBytes=kind==="SOS"?enc.encode(parts.slice(4).join(":")).slice(0,23):new Uint8Array(0);
+    const buf=new Uint8Array(11+noteBytes.length),dv=new DataView(buf.buffer);
+    buf[0]=kind==="SOS"?1:2;
+    dv.setInt32(1,Math.round((parseFloat(parts[1])||0)*1e5),false);
+    dv.setInt32(5,Math.round((parseFloat(parts[2])||0)*1e5),false);
+    dv.setUint16(9,Math.min(65535,Math.max(0,Math.round(parseFloat(parts[3])||0))),false);
+    buf.set(noteBytes,11);return buf;
+  }
+  if(kind==="MSG"){
+    const msgBytes=enc.encode(parts.slice(1).join(":")).slice(0,33);
+    const buf=new Uint8Array(1+msgBytes.length);buf[0]=3;buf.set(msgBytes,1);return buf;
+  }
+  return null;
+}
+const b64u=u=>btoa(String.fromCharCode(...u)).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
+async function maybeEncrypt(p){
+  const pass=$("psk").value.trim();if(!pass)return p;
+  const plain=packPlain(p);if(!plain)return p;
+  if(!window.crypto?.subtle)throw new Error("Web Crypto requires HTTPS/localhost");
+  const {aesKey,macKey}=await getKeys(pass);
+  const iv=crypto.getRandomValues(new Uint8Array(4));
+  const ctr=new Uint8Array(16);ctr.set(iv,0);
+  const ct=new Uint8Array(await crypto.subtle.encrypt({name:"AES-CTR",counter:ctr,length:64},aesKey,plain));
+  const ivCt=new Uint8Array(4+ct.length);ivCt.set(iv,0);ivCt.set(ct,4);
+  const sig=new Uint8Array(await crypto.subtle.sign("HMAC",macKey,ivCt)).slice(0,4);
+  const wire=new Uint8Array(ivCt.length+4);wire.set(ivCt,0);wire.set(sig,ivCt.length);
+  return "ENC:"+b64u(wire);
+}
 const txDis=d=>document.querySelectorAll(".tx").forEach(b=>b.disabled=d);
 function clearLock(){clearInterval(lt);lt=null;txDis(false)}
 function startLock(s){clearLock();lr=s;txDis(true);status(`📡 Sending… waiting for gateway reply (${lr}s)`,"busy");lt=setInterval(()=>{lr--;if(lr<=0){clearLock();status("⏱ No reply yet. You can try again.","bad")}else $("stat").textContent=`📡 Sending… waiting for gateway reply (${lr}s)`},1000)}
@@ -86,13 +147,16 @@ function reply(line){const c=line.trim();if(!c)return;const bs=c.match(/^BURST_S
  else if(c.startsWith("CFG|SF")){clearLock();sf=+c.slice(6);markSf();status(`✅ Range mode set: ${sf===12?"Long Range":"Nearby"} (both devices)`,"ok")}
  else if(c.startsWith("CFG_FAIL")){clearLock();status("❌ Could not reach gateway to switch mode. Mode unchanged.","bad")}
  else if(c.startsWith("BURST_DONE")){clearLock();status("✅ Range test finished","ok")}}
-async function send(p){
- if(enc.encode(p).length>60){status("⚠ Message too long","bad");return}
- if(sim){log("DEMO TX -> "+p,"mu");const isCfg=/^SF\d+$/.test(p);startLock(isCfg?6:8);
+async function send(rawP){
+ let p=rawP;
+ try{p=await maybeEncrypt(rawP)}catch(e){status("❌ Encryption error: "+e.message,"bad");return}
+ if(enc.encode(p).length>60){status("⚠ Message too long ("+enc.encode(p).length+"/60B)","bad");return}
+ const lbl=p.startsWith("ENC:")?`${p} [🔒 ${rawP}]`:p;
+ if(sim){log("DEMO TX -> "+lbl,"mu");const isCfg=/^SF\d+$/.test(p);startLock(isCfg?6:8);
   setTimeout(()=>{if(isCfg){sf=+p.slice(2);reply("CFG|SF"+sf);return}sSeq++;const ok=Math.random()>.08;if(ok)sAck++;const pdr=(sAck/sSeq*100).toFixed(1);
    ok?reply(`TX_OK|ACK|${sSeq}|RSSI:${sf===12?Math.round(-102-Math.random()*18):Math.round(-49-Math.random()*14)}|SNR:8.0|PDR:${pdr}%`):reply(`NO_ACK|SEQ:${sSeq}|PDR:${pdr}%`)},sf===12?3000:600);return}
  if(!wch){status("⚠ Connect to your device first (or turn on Demo Mode).","bad");return}
- try{startLock(/^SF\d+$/.test(p)?20:p==="BURST"?(sf===12?60:25):(sf===12?14:10));log("TX -> "+p,"mu");const d=enc.encode(p+"\n");wch.properties.writeWithoutResponse?await wch.writeValueWithoutResponse(d):await wch.writeValue(d)}
+ try{startLock(/^SF\d+$/.test(p)?20:p==="BURST"?(sf===12?60:25):(sf===12?14:10));log("TX -> "+lbl,"mu");const d=enc.encode(p+"\n");wch.properties.writeWithoutResponse?await wch.writeValueWithoutResponse(d):await wch.writeValue(d)}
  catch(e){clearLock();status("❌ Bluetooth write failed: "+e.message,"bad")}}
 $("bConn").onclick=async()=>{if(!navigator.bluetooth){status("⚠ Use Chrome on Android (HTTPS) for Bluetooth.","bad");return}
  try{dev=await navigator.bluetooth.requestDevice({filters:[{name:"LoRa-SOS-Node"},{services:[SVC]}],optionalServices:[SVC]});
@@ -226,30 +290,30 @@ $("bGps").onclick=()=>{if(!navigator.geolocation){status("⚠ GPS not available"
 const loc=()=>`${$("lat").value.trim()||"0"}:${$("lon").value.trim()||"0"}:${acc}`;
 $("bLoc").onclick=()=>send("LOC:"+loc());
 // SOS
-const sosP=n=>{n=clean(n!=null?n:($("note").value),25);return n?`SOS:${loc()}:${n}`:`SOS:${loc()}`};
-["Injured","Lost","Medical help","Trapped","Fire","Unsafe area"].forEach(t=>{const b=document.createElement("button");b.className="chip";b.textContent=t;b.onclick=()=>{document.querySelectorAll("#sosChips .chip").forEach(x=>x.classList.remove("on"));b.classList.add("on");$("note").value=t;$("nc").textContent=t.length};$("sosChips").appendChild(b)});
+const sosP=n=>{n=clean(n!=null?n:($("note").value),maxNote());return n?`SOS:${loc()}:${n}`:`SOS:${loc()}`};
+["Injured","Lost","Medical help","Trapped","Fire","Unsafe area"].forEach(t=>{const b=document.createElement("button");b.className="chip";b.textContent=t;b.onclick=()=>{document.querySelectorAll("#sosChips .chip").forEach(x=>x.classList.remove("on"));b.classList.add("on");$("note").value=t.slice(0,maxNote());$("nc").textContent=$("note").value.length};$("sosChips").appendChild(b)});
 $("note").oninput=()=>{$("nc").textContent=$("note").value.length;document.querySelectorAll("#sosChips .chip").forEach(x=>x.classList.remove("on"))};
 $("sosBtn").onclick=()=>{if(cd){clearInterval(cd);cd=null;$("sosBtn").textContent="SEND SOS";status("SOS cancelled.");return}
  let n=3;$("sosBtn").disabled=false;$("sosBtn").textContent=`Sending in ${n}… TAP TO CANCEL`;
  cd=setInterval(()=>{n--;if(n>0){$("sosBtn").textContent=`Sending in ${n}… TAP TO CANCEL`;return}clearInterval(cd);cd=null;$("sosBtn").textContent="SEND SOS";send(sosP())},1000)};
 // messages
-["I am safe","Need water","Send help soon","At checkpoint","Battery low"].forEach(t=>{const b=document.createElement("button");b.className="chip";b.textContent=t;b.onclick=()=>{$("msg").value=t;$("mc").textContent=t.length};$("msgChips").appendChild(b)});
+["I am safe","Need water","Send help soon","At checkpoint","Battery low"].forEach(t=>{const b=document.createElement("button");b.className="chip";b.textContent=t;b.onclick=()=>{$("msg").value=t.slice(0,maxMsg());$("mc").textContent=$("msg").value.length};$("msgChips").appendChild(b)});
 $("msg").oninput=()=>$("mc").textContent=$("msg").value.length;
-$("bMsg").onclick=()=>{const c=clean($("msg").value,45);if(!c){status("⚠ Type or choose a message first.","bad");return}send("MSG:"+c);$("msg").value="";$("mc").textContent=0};
+$("bMsg").onclick=()=>{const c=clean($("msg").value,maxMsg());if(!c){status("⚠ Type or choose a message first.","bad");return}send("MSG:"+c);$("msg").value="";$("mc").textContent=0};
 $("bBurst").onclick=()=>send("BURST");
-// voice (with AI compression when > 25/45 chars)
+// voice
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition,LANG="en-IN";
 async function sttCheck(){if(!SR){badge("sttB","No voice","d");return}if(typeof SR.available==="function"){try{const s=await SR.available({langs:[LANG],processLocally:true});if(s==="available"){badge("sttB","Offline voice","ok");return}}catch(_){}}badge("sttB","Voice ready","ok")}
 async function listen(cb){if(!SR){status("⚠ Voice needs Chrome.","bad");return}const r=new SR();r.lang=LANG;r.interimResults=false;
  if("processLocally" in r&&typeof SR.available==="function"){try{const s=await SR.available({langs:[LANG],processLocally:true});if(s==="available")r.processLocally=true}catch(_){}}
  badge("sttB","Listening…","d");r.onresult=e=>{const raw=e.results[0][0].transcript;sttCheck();if(raw)cb(raw)};r.onerror=e=>{status("Voice error: "+e.error,"bad");sttCheck()};r.onend=sttCheck;r.start()}
 $("bVSos").onclick=()=>listen(async raw=>{
-  const c=await smartCompress(raw,25);
+  const c=await smartCompress(raw,maxNote());
   $("note").value=c;$("nc").textContent=c.length;
   send(sosP(c));
 });
 $("bDict").onclick=()=>listen(async raw=>{
-  const c=await smartCompress(raw,45);
+  const c=await smartCompress(raw,maxMsg());
   $("msg").value=c;$("mc").textContent=c.length;
   status(`🎤 Heard: "${c}" — tap Send Message.`);
 });
