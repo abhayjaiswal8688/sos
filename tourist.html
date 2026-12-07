@@ -27,6 +27,7 @@ details summary{cursor:pointer;color:var(--mut);font-weight:600}
 </style></head><body><div class="app">
 <div class="card"><h2>🛰️ LoRa SOS<span id="bleB" class="badge">NOT CONNECTED</span></h2>
 <div class="row"><button id="bConn" class="p">Connect to Device</button><button id="bDis" disabled>Disconnect</button></div></div>
+<div id="inbox" class="card" style="display:none"><h2>📨 From gateway<span id="ibN" class="badge">0</span></h2><div id="ibList"></div></div>
 <div id="stat">Ready. Connect to your device to begin.</div>
 
 <div class="card sosCard"><h2 style="color:var(--sosd)">🚨 Emergency</h2>
@@ -68,7 +69,12 @@ const txDis=d=>document.querySelectorAll(".tx").forEach(b=>b.disabled=d);
 function clearLock(){clearInterval(lt);lt=null;txDis(false)}
 function startLock(s){clearLock();lr=s;txDis(true);status(`📡 Sending… waiting for gateway reply (${lr}s)`,"busy");lt=setInterval(()=>{lr--;if(lr<=0){clearLock();status("⏱ No reply yet. You can try again.","bad")}else $("stat").textContent=`📡 Sending… waiting for gateway reply (${lr}s)`},1000)}
 function markSf(){$("sf7").classList.toggle("on",sf===7);$("sf12").classList.toggle("on",sf===12)}
-function reply(line){const c=line.trim();if(!c)return;const bs=c.match(/^BURST_START\|SF:(\d+)/);if(bs){sf=+bs[1]>=10?12:7;markSf()}log(c,c.startsWith("NO_ACK")||c.startsWith("CFG_FAIL")?"r":"g");
+let nb=0;
+function gwMsg(c){const t=c.split("|").slice(2).join("|");nb++;$("inbox").style.display="block";$("ibN").textContent=nb;
+ const d=document.createElement("div");d.style.cssText="padding:9px 11px;margin-bottom:6px;border-left:5px solid var(--teal);background:#fff;border-radius:8px;font-weight:600";
+ d.textContent=t+"  ("+new Date().toLocaleTimeString("en-IN",{hour12:false})+")";$("ibList").prepend(d);
+ status("📨 Message from gateway: "+t,"ok");log(c,"g");try{navigator.vibrate&&navigator.vibrate([200,100,200])}catch(_){}}
+function reply(line){const c=line.trim();if(!c)return;if(c.startsWith("GW_MSG|")){gwMsg(c);return}const bs=c.match(/^BURST_START\|SF:(\d+)/);if(bs){sf=+bs[1]>=10?12:7;markSf()}log(c,c.startsWith("NO_ACK")||c.startsWith("CFG_FAIL")?"r":"g");
  const pm=c.match(/PDR:([0-9.]+)%/);if(pm)badge("pdr","Delivery: "+pm[1]+"%");
  if(c.startsWith("TX_OK|")){clearLock();const r=c.match(/RSSI:(-?\d+)/);const q=r?Q(+r[1],sf):null;status(`✅ Delivered to gateway${q?` · Signal ${q.l} ${q.b}`:""}`,"ok")}
  else if(c.startsWith("NO_ACK|")){clearLock();status("❌ Not delivered. Move to open sky, point antenna up, and try again.","bad")}
