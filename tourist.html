@@ -1,0 +1,127 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#1F5C4A"><title>LoRa SOS</title>
+<link rel="manifest" href="manifest-tourist.json"><link rel="icon" href="icon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#EDEFE6;--panel:#FBFBF7;--ink:#1B2B26;--mut:#5C6B64;--line:#D2D8C8;--pine:#1F5C4A;--teal:#0F7C8A;--sos:#E8481C;--sosd:#A8300E;--ok:#2E7D4F;--warn:#B7791F;--bad:#C62828;--f:"Bricolage Grotesque","Segoe UI Variable","Avenir Next",system-ui,sans-serif}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font:15px/1.45 var(--f);color:var(--ink);background-color:var(--bg);background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='420' height='420'%3E%3Cg fill='none' stroke='%23D5DBC9' stroke-width='1.2'%3E%3Cellipse cx='110' cy='130' rx='30' ry='20'/%3E%3Cellipse cx='110' cy='130' rx='62' ry='42'/%3E%3Cellipse cx='110' cy='130' rx='98' ry='66'/%3E%3Cellipse cx='320' cy='320' rx='34' ry='24'/%3E%3Cellipse cx='320' cy='320' rx='70' ry='48'/%3E%3Cellipse cx='320' cy='320' rx='108' ry='74'/%3E%3C/g%3E%3C/svg%3E")}
+button,select,input{font:inherit;color:var(--ink);background:#fff;border:1px solid var(--line);border-radius:10px;padding:10px 13px}
+input:focus,select:focus,button:focus-visible{outline:2px solid var(--teal);outline-offset:1px}
+button{font-weight:600;cursor:pointer}button:disabled{opacity:.45;cursor:not-allowed}
+.p{background:var(--pine);border-color:var(--pine);color:#fff}.ok{background:var(--teal);border-color:var(--teal);color:#fff}.d{background:var(--sos);border-color:var(--sos);color:#fff}.w{background:#F6E7BD;border-color:#E3C879;color:#5B3F00}
+.badge{font-size:.76rem;font-weight:600;padding:3px 10px;border-radius:99px;background:#E6EADD;color:var(--mut)}.badge.ok{background:#D8EBDF;color:var(--ok)}.badge.w{background:#F6E7BD;color:#7A5200}.badge.d{background:#F8D9D2;color:var(--bad)}
+h2{font-size:1rem;font-weight:700;margin-bottom:8px;display:flex;justify-content:space-between;align-items:center;gap:8px}
+.g{color:var(--ok)}.r{color:var(--bad)}.y{color:var(--warn)}.mu{color:var(--mut)}
+
+body{padding:14px;padding-bottom:calc(24px + env(safe-area-inset-bottom))}.app{max-width:520px;margin:0 auto}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:14px}
+.row{display:flex;gap:8px;margin-bottom:8px;flex-wrap:wrap}.row>*{flex:1;min-width:90px}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}.chip{flex:none;padding:6px 13px;border-radius:99px;font-size:.84rem;font-weight:500;color:var(--mut)}.chip.on{background:var(--ink);border-color:var(--ink);color:#fff}
+#stat{border-radius:12px;padding:14px;margin-bottom:14px;background:var(--panel);border:1px solid var(--line);border-left:6px solid var(--mut);font-weight:600}#stat.ok{border-left-color:var(--ok);background:#E6F1EA}#stat.bad{border-left-color:var(--bad);background:#FAE6E1}#stat.busy{border-left-color:var(--warn);background:#FAF1D8}
+.sosCard{background:#FFF4EE;border:1px solid #F0C3B1}
+#sosBtn{width:100%;padding:26px 10px;margin-top:2px;font-size:1.5rem;font-weight:800;border-radius:22px;box-shadow:0 7px 0 var(--sosd);transition:transform .08s,box-shadow .08s}#sosBtn:active:not(:disabled){transform:translateY(5px);box-shadow:0 2px 0 var(--sosd)}
+.seg{display:flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}.seg button{flex:1;border:0;border-radius:0;font-size:.85rem}.seg button.on{background:var(--pine);color:#fff}
+.cnt{font-size:.74rem;color:var(--mut);text-align:right;margin:4px 0 8px}
+#log{font:.78rem/1.4 ui-monospace,Menlo,monospace;background:#F1F3EA;border:1px solid var(--line);border-radius:8px;padding:8px;height:180px;overflow-y:auto}#log div{padding:2px 0;border-bottom:1px solid var(--line);word-break:break-word}
+details summary{cursor:pointer;color:var(--mut);font-weight:600}
+</style></head><body><div class="app">
+<div class="card"><h2>🛰️ LoRa SOS<span id="bleB" class="badge">NOT CONNECTED</span></h2>
+<div class="row"><button id="bConn" class="p">Connect to Device</button><button id="bDis" disabled>Disconnect</button></div></div>
+<div id="stat">Ready. Connect to your device to begin.</div>
+
+<div class="card sosCard"><h2 style="color:var(--sosd)">🚨 Emergency</h2>
+<div class="chips" id="sosChips"></div>
+<input id="note" maxlength="25" placeholder="Or type what's wrong (optional)" style="width:100%">
+<div class="cnt"><span id="nc">0</span>/25</div>
+<button id="sosBtn" class="d tx">SEND SOS</button>
+<div class="row" style="margin-top:8px;margin-bottom:0"><button id="bVSos" class="w tx">🎤 Speak &amp; Send SOS</button></div></div>
+
+<div class="card"><h2>💬 Message<span id="sttB" class="badge">…</span></h2>
+<div class="chips" id="msgChips"></div>
+<div class="row" style="margin-bottom:2px"><input id="msg" maxlength="45" placeholder="Type a short message" style="flex:4"><button id="bDict" class="w" style="flex:0 0 52px;min-width:52px">🎤</button></div>
+<div class="cnt"><span id="mc">0</span>/45</div>
+<button id="bMsg" class="p tx" style="width:100%">Send Message</button></div>
+
+<div class="card"><h2>📍 My Location<span id="gpsB" class="badge">Not started</span></h2>
+<div class="row"><input id="lat" value="28.7041" inputmode="decimal"><input id="lon" value="77.1025" inputmode="decimal"></div>
+<div id="accTxt" style="font-size:.85rem;color:var(--m);margin-bottom:8px">Accuracy: manual entry</div>
+<div class="row" style="margin-bottom:0"><button id="bGps">Start Live GPS</button><button id="bLoc" class="ok tx">Share Location</button></div></div>
+
+<div class="card"><h2>📡 Radio Mode<span id="pdr" class="badge">Delivery: --</span></h2>
+<div class="seg"><button id="sf7" class="on">SF7 fast</button><button id="sf12">SF12 long range</button></div>
+<div style="font-size:.78rem;color:var(--m);margin-top:6px" id="sfHint">Select the SF your boards were flashed with (LORA_SF). Used only for signal-quality labels.</div></div>
+
+<div class="card"><details><summary>Advanced &amp; Log</summary><div style="margin-top:10px">
+<div class="row"><button id="bBurst" class="tx">Run Range Test (Burst)</button><button id="bSim">Demo Mode: Off</button></div>
+<div id="log"></div></div></details></div>
+</div>
+<script>
+const SVC="6e400001-b5a3-f393-e0a9-e50e24dcca9e",WR="6e400002-b5a3-f393-e0a9-e50e24dcca9e",NF="6e400003-b5a3-f393-e0a9-e50e24dcca9e";
+const $=id=>document.getElementById(id),enc=new TextEncoder();
+const clean=(s,n)=>(s||"").replace(/[,|:\r\n]/g," ").replace(/\s+/g," ").trim().slice(0,n);
+const badge=(id,t,c="")=>{$(id).textContent=t;$(id).className="badge "+c};
+function log(t,c=""){const d=document.createElement("div");d.className=c;d.textContent=`[${new Date().toLocaleTimeString("en-IN",{hour12:false})}] ${t}`;$("log").appendChild(d);$("log").scrollTop=1e9;if($("log").children.length>150)$("log").firstChild.remove()}
+const status=(t,c="")=>{$("stat").textContent=t;$("stat").className=c};
+function Q(r,sf){const m=r-(sf>=12?-140:-123),k=m>40?3:m>25?2:m>10?1:0;return{l:["Weak","Fair","Good","Excellent"][k],b:"▮".repeat(k+1)+"▯".repeat(3-k)}}
+let dev,wch,sim=false,rx="",lt=null,lr=0,acc=0,sf=7,sSeq=0,sAck=0,cd=null,watch=null,chipNote="";
+const txDis=d=>document.querySelectorAll(".tx").forEach(b=>b.disabled=d);
+function clearLock(){clearInterval(lt);lt=null;txDis(false)}
+function startLock(s){clearLock();lr=s;txDis(true);status(`📡 Sending… waiting for gateway reply (${lr}s)`,"busy");lt=setInterval(()=>{lr--;if(lr<=0){clearLock();status("⏱ No reply yet. You can try again.","bad")}else $("stat").textContent=`📡 Sending… waiting for gateway reply (${lr}s)`},1000)}
+function markSf(){$("sf7").classList.toggle("on",sf===7);$("sf12").classList.toggle("on",sf===12)}
+function reply(line){const c=line.trim();if(!c)return;const bs=c.match(/^BURST_START\|SF:(\d+)/);if(bs){sf=+bs[1]>=10?12:7;markSf()}log(c,c.startsWith("NO_ACK")||c.startsWith("CFG_FAIL")?"r":"g");
+ const pm=c.match(/PDR:([0-9.]+)%/);if(pm)badge("pdr","Delivery: "+pm[1]+"%");
+ if(c.startsWith("TX_OK|")){clearLock();const r=c.match(/RSSI:(-?\d+)/);const q=r?Q(+r[1],sf):null;status(`✅ Delivered to gateway${q?` · Signal ${q.l} ${q.b}`:""}`,"ok")}
+ else if(c.startsWith("NO_ACK|")){clearLock();status("❌ Not delivered. Move to open sky, point antenna up, and try again.","bad")}
+ else if(c.startsWith("CFG|SF")){clearLock();sf=+c.slice(6);markSf();status(`✅ Range mode set: ${sf===12?"Long Range":"Nearby"} (both devices)`,"ok")}
+ else if(c.startsWith("CFG_FAIL")){clearLock();status("❌ Could not reach gateway to switch mode. Mode unchanged.","bad")}
+ else if(c.startsWith("BURST_DONE")){clearLock();status("✅ Range test finished","ok")}}
+async function send(p){
+ if(enc.encode(p).length>60){status("⚠ Message too long","bad");return}
+ if(sim){log("DEMO TX -> "+p,"mu");const isCfg=/^SF\d+$/.test(p);startLock(isCfg?6:8);
+  setTimeout(()=>{if(isCfg){sf=+p.slice(2);reply("CFG|SF"+sf);return}sSeq++;const ok=Math.random()>.08;if(ok)sAck++;const pdr=(sAck/sSeq*100).toFixed(1);
+   ok?reply(`TX_OK|ACK|${sSeq}|RSSI:${sf===12?Math.round(-102-Math.random()*18):Math.round(-49-Math.random()*14)}|SNR:8.0|PDR:${pdr}%`):reply(`NO_ACK|SEQ:${sSeq}|PDR:${pdr}%`)},sf===12?3000:600);return}
+ if(!wch){status("⚠ Connect to your device first (or turn on Demo Mode).","bad");return}
+ try{startLock(/^SF\d+$/.test(p)?20:p==="BURST"?(sf===12?60:25):(sf===12?14:10));log("TX -> "+p,"mu");const d=enc.encode(p+"\n");wch.properties.writeWithoutResponse?await wch.writeValueWithoutResponse(d):await wch.writeValue(d)}
+ catch(e){clearLock();status("❌ Bluetooth write failed: "+e.message,"bad")}}
+$("bConn").onclick=async()=>{if(!navigator.bluetooth){status("⚠ Use Chrome on Android (HTTPS) for Bluetooth.","bad");return}
+ try{dev=await navigator.bluetooth.requestDevice({filters:[{name:"LoRa-SOS-Node"},{services:[SVC]}],optionalServices:[SVC]});
+  dev.addEventListener("gattserverdisconnected",()=>{badge("bleB","NOT CONNECTED","d");$("bConn").disabled=false;$("bDis").disabled=true;wch=null;clearLock();status("Bluetooth disconnected.","bad")});
+  const sv=await(await dev.gatt.connect()).getPrimaryService(SVC);wch=await sv.getCharacteristic(WR);const nch=await sv.getCharacteristic(NF);
+  await nch.startNotifications();nch.addEventListener("characteristicvaluechanged",e=>{rx+=new TextDecoder().decode(e.target.value);const l=rx.split(/\r?\n/);rx=l.pop();l.forEach(reply)});
+  sim=false;$("bSim").textContent="Demo Mode: Off";badge("bleB","CONNECTED","ok");$("bConn").disabled=true;$("bDis").disabled=false;status("✅ Connected to device. Ready.","ok")}
+ catch(e){status("❌ Could not connect: "+e.message,"bad")}};
+$("bDis").onclick=()=>dev&&dev.gatt.connected&&dev.gatt.disconnect();
+$("bSim").onclick=()=>{sim=!sim;$("bSim").textContent="Demo Mode: "+(sim?"On":"Off");sim?badge("bleB","DEMO","w"):badge("bleB","NOT CONNECTED");status(sim?"Demo mode: no real radio is used.":"Demo mode off.")};
+$("sf7").onclick=()=>{sf=7;markSf()};$("sf12").onclick=()=>{sf=12;markSf()};
+// location
+function showAcc(){const a=acc;$("accTxt").textContent=a?`Accuracy: ±${a} m — ${a<=15?"Excellent":a<=50?"Good":"Poor, move to open sky"}`:"Accuracy: manual entry";badge("gpsB",a?"±"+a+" m":"Manual",a?(a<=15?"ok":a<=50?"w":"d"):"")}
+$("bGps").onclick=()=>{if(!navigator.geolocation){status("⚠ GPS not available","bad");return}
+ if(watch!=null){navigator.geolocation.clearWatch(watch);watch=null;$("bGps").textContent="Start Live GPS";badge("gpsB","Stopped");return}
+ badge("gpsB","Searching…","w");$("bGps").textContent="Stop Live GPS";
+ watch=navigator.geolocation.watchPosition(p=>{$("lat").value=p.coords.latitude.toFixed(5);$("lon").value=p.coords.longitude.toFixed(5);acc=Math.round(p.coords.accuracy);showAcc()},()=>{badge("gpsB","No fix — use manual","d")},{enableHighAccuracy:true,timeout:30000,maximumAge:5000})};
+["lat","lon"].forEach(i=>$(i).oninput=()=>{acc=0;showAcc()});
+const loc=()=>`${$("lat").value.trim()||"0"}:${$("lon").value.trim()||"0"}:${acc}`;
+$("bLoc").onclick=()=>send("LOC:"+loc());
+// SOS
+const sosP=n=>{n=clean(n!=null?n:($("note").value),25);return n?`SOS:${loc()}:${n}`:`SOS:${loc()}`};
+["Injured","Lost","Medical help","Trapped","Fire","Unsafe area"].forEach(t=>{const b=document.createElement("button");b.className="chip";b.textContent=t;b.onclick=()=>{document.querySelectorAll("#sosChips .chip").forEach(x=>x.classList.remove("on"));b.classList.add("on");$("note").value=t;$("nc").textContent=t.length};$("sosChips").appendChild(b)});
+$("note").oninput=()=>{$("nc").textContent=$("note").value.length;document.querySelectorAll("#sosChips .chip").forEach(x=>x.classList.remove("on"))};
+$("sosBtn").onclick=()=>{if(cd){clearInterval(cd);cd=null;$("sosBtn").textContent="SEND SOS";status("SOS cancelled.");return}
+ let n=3;$("sosBtn").disabled=false;$("sosBtn").textContent=`Sending in ${n}… TAP TO CANCEL`;
+ cd=setInterval(()=>{n--;if(n>0){$("sosBtn").textContent=`Sending in ${n}… TAP TO CANCEL`;return}clearInterval(cd);cd=null;$("sosBtn").textContent="SEND SOS";send(sosP())},1000)};
+// messages
+["I am safe","Need water","Send help soon","At checkpoint","Battery low"].forEach(t=>{const b=document.createElement("button");b.className="chip";b.textContent=t;b.onclick=()=>{$("msg").value=t;$("mc").textContent=t.length};$("msgChips").appendChild(b)});
+$("msg").oninput=()=>$("mc").textContent=$("msg").value.length;
+$("bMsg").onclick=()=>{const c=clean($("msg").value,45);if(!c){status("⚠ Type or choose a message first.","bad");return}send("MSG:"+c);$("msg").value="";$("mc").textContent=0};
+$("bBurst").onclick=()=>send("BURST");
+// voice
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition,LANG="en-IN";
+async function sttCheck(){if(!SR){badge("sttB","No voice","d");return}if(typeof SR.available==="function"){try{const s=await SR.available({langs:[LANG],processLocally:true});if(s==="available"){badge("sttB","Offline voice","ok");return}}catch(_){}}badge("sttB","Voice ready","ok")}
+async function listen(max,cb){if(!SR){status("⚠ Voice needs Chrome.","bad");return}const r=new SR();r.lang=LANG;r.interimResults=false;
+ if("processLocally" in r&&typeof SR.available==="function"){try{const s=await SR.available({langs:[LANG],processLocally:true});if(s==="available")r.processLocally=true}catch(_){}}
+ badge("sttB","Listening…","d");r.onresult=e=>{const c=clean(e.results[0][0].transcript,max);sttCheck();if(c)cb(c)};r.onerror=e=>{status("Voice error: "+e.error,"bad");sttCheck()};r.onend=sttCheck;r.start()}
+$("bVSos").onclick=()=>listen(25,c=>{$("note").value=c;$("nc").textContent=c.length;send(sosP(c))});
+$("bDict").onclick=()=>listen(45,c=>{$("msg").value=c;$("mc").textContent=c.length;status(`🎤 Heard: "${c}" — tap Send Message.`)});
+if("serviceWorker" in navigator&&(location.protocol==="https:"||location.hostname==="localhost"))navigator.serviceWorker.register("./sw.js").catch(()=>{});
+sttCheck();showAcc();
+</script></body></html>
