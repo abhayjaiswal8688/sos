@@ -1,143 +1,527 @@
-<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#1F5C4A"><title>LoRa SOS Gateway</title>
+<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#143D32"><title>LoRa SOS Gateway · SMVDU</title>
 <link rel="manifest" href="manifest-gateway.json"><link rel="icon" href="icon.svg">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
-<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;600;800&display=swap" rel="stylesheet">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
 <style>
-:root{--bg:#EDEFE6;--panel:#FBFBF7;--ink:#1B2B26;--mut:#5C6B64;--line:#D2D8C8;--pine:#1F5C4A;--teal:#0F7C8A;--sos:#E8481C;--sosd:#A8300E;--ok:#2E7D4F;--warn:#B7791F;--bad:#C62828;--f:"Bricolage Grotesque","Segoe UI Variable","Avenir Next",system-ui,sans-serif}
+:root{
+  --bg:#E9EDE2;--panel:#FCFDF9;--ink:#14241F;--mut:#55665F;--line:#CFD7C4;
+  --pine:#164538;--pine-deep:#0F3128;--gold:#E5B54F;--gold-soft:#F7E9C6;
+  --teal:#0E7482;--sos:#E04319;--sosd:#9E290A;--ok:#237A4B;--warn:#B47418;--bad:#C62828;
+  --f:"Bricolage Grotesque","Segoe UI Variable","Avenir Next",system-ui,sans-serif;
+  --mono:"JetBrains Mono",ui-monospace,Menlo,monospace;
+  --sh-sm:0 2px 8px rgba(15,49,40,.05);
+  --sh-md:0 10px 28px rgba(15,49,40,.08);
+}
 *{box-sizing:border-box;margin:0;padding:0}
-body{font:15px/1.45 var(--f);color:var(--ink);background-color:var(--bg);background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='420' height='420'%3E%3Cg fill='none' stroke='%23D5DBC9' stroke-width='1.2'%3E%3Cellipse cx='110' cy='130' rx='30' ry='20'/%3E%3Cellipse cx='110' cy='130' rx='62' ry='42'/%3E%3Cellipse cx='110' cy='130' rx='98' ry='66'/%3E%3Cellipse cx='320' cy='320' rx='34' ry='24'/%3E%3Cellipse cx='320' cy='320' rx='70' ry='48'/%3E%3Cellipse cx='320' cy='320' rx='108' ry='74'/%3E%3C/g%3E%3C/svg%3E")}
-button,select,input{font:inherit;color:var(--ink);background:#fff;border:1px solid var(--line);border-radius:10px;padding:10px 13px}
+body{
+  font:15px/1.45 var(--f);color:var(--ink);
+  background-color:var(--bg);
+  background-image:
+    radial-gradient(circle at 12% 0%,rgba(229,181,79,.14),transparent 38%),
+    radial-gradient(circle at 92% 8%,rgba(14,116,130,.10),transparent 36%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='420' height='420'%3E%3Cg fill='none' stroke='%23CFD7C3' stroke-width='1.1'%3E%3Cellipse cx='110' cy='130' rx='30' ry='20'/%3E%3Cellipse cx='110' cy='130' rx='62' ry='42'/%3E%3Cellipse cx='110' cy='130' rx='98' ry='66'/%3E%3Cellipse cx='320' cy='320' rx='34' ry='24'/%3E%3Cellipse cx='320' cy='320' rx='70' ry='48'/%3E%3Cellipse cx='320' cy='320' rx='108' ry='74'/%3E%3C/g%3E%3C/svg%3E");
+  min-height:100vh;
+}
+button,select,input{font:inherit;color:var(--ink);background:#fff;border:1px solid var(--line);border-radius:10px;padding:9px 13px;transition:all .16s ease}
 input:focus,select:focus,button:focus-visible{outline:2px solid var(--teal);outline-offset:1px}
-button{font-weight:600;cursor:pointer}button:disabled{opacity:.45;cursor:not-allowed}
-.p{background:var(--pine);border-color:var(--pine);color:#fff}.ok{background:var(--teal);border-color:var(--teal);color:#fff}.d{background:var(--sos);border-color:var(--sos);color:#fff}.w{background:#F6E7BD;border-color:#E3C879;color:#5B3F00}
-.badge{font-size:.76rem;font-weight:600;padding:3px 10px;border-radius:99px;background:#E6EADD;color:var(--mut)}.badge.ok{background:#D8EBDF;color:var(--ok)}.badge.w{background:#F6E7BD;color:#7A5200}.badge.d{background:#F8D9D2;color:var(--bad)}
-h2{font-size:1rem;font-weight:700;margin-bottom:8px;display:flex;justify-content:space-between;align-items:center;gap:8px}
-.g{color:var(--ok)}.r{color:var(--bad)}.y{color:var(--warn)}.mu{color:var(--mut)}
+button{font-weight:600;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px}
+button:hover:not(:disabled){transform:translateY(-1px);box-shadow:0 3px 10px rgba(15,49,40,.1)}
+button:active:not(:disabled){transform:translateY(0)}
+button:disabled{opacity:.42;cursor:not-allowed}
+.p{background:var(--pine);border-color:var(--pine);color:#fff}
+.ok{background:var(--teal);border-color:var(--teal);color:#fff}
+.d{background:var(--sos);border-color:var(--sos);color:#fff}
+.w{background:#F6E7BD;border-color:#E3C879;color:#5B3F00}
+.badge{font-size:.74rem;font-weight:700;letter-spacing:.03em;padding:4px 10px;border-radius:99px;background:#E5EAE0;color:var(--mut);display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.badge.ok{background:#D5ECE0;color:var(--ok)}.badge.w{background:#F8E9C2;color:#7A5200}.badge.d{background:#FADAD3;color:var(--bad)}
+.badge.ok::before,.badge.w::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor;animation:pulseDot 1.6s infinite}
+@keyframes pulseDot{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.4;transform:scale(.75)}}
+h2{font-size:1rem;font-weight:700;margin-bottom:10px;display:flex;justify-content:space-between;align-items:center;gap:8px;color:var(--pine-deep)}
 
-header{padding:12px 18px;background:var(--pine);color:#fff;display:flex;flex-wrap:wrap;gap:8px;align-items:center}header b{margin-right:auto;font-size:1.1rem;font-weight:800}
-header .badge{background:#ffffff26;color:#fff}header .badge.ok{background:#CDE9D7;color:#14532D}header .badge.d{background:#F8D9D2;color:var(--bad)}header .badge.w{background:#F6E7BD;color:#7A5200}
-header button:not(.p){background:#ffffff1f;border-color:#ffffff40;color:#fff}header .p{background:#fff;color:var(--pine);border-color:#fff}
-main{max-width:1250px;margin:0 auto;padding:16px 16px 76px}
-.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px}
-.g3{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px;margin-bottom:14px}.g2{display:grid;grid-template-columns:1.5fr 1fr;gap:14px}@media(max-width:800px){.g2{grid-template-columns:1fr}}
-.big{font-size:1.7rem;font-weight:800;line-height:1.15;margin-top:2px}.sub{color:var(--mut);font-size:.84rem;margin-top:3px}
-.g3 .card:first-child{border-left:6px solid var(--teal)}
-#sos{display:none;background:var(--sos);color:#fff;border-radius:14px;padding:14px 16px;margin-bottom:14px;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;animation:pl 1.2s infinite}#sos.on{display:flex}@keyframes pl{0%,100%{box-shadow:0 0 0 0 #E8481C88}50%{box-shadow:0 0 0 10px #E8481C00}}@media(prefers-reduced-motion:reduce){#sos{animation:none}}
-#sos button{background:#fff;color:var(--sosd);border-color:#fff}
-#map{height:430px;border-radius:10px;border:1px solid var(--line)}.gw{background:var(--pine);color:#fff;border:2px solid #fff;border-radius:50%;width:26px;height:26px;text-align:center;line-height:22px;font-weight:800;box-shadow:0 1px 4px #0005}
-#inc{max-height:430px;overflow-y:auto;display:flex;flex-direction:column;gap:8px}.it{border:1px solid var(--line);border-left:5px solid var(--teal);border-radius:8px;padding:9px 11px;background:#fff}.it.sos{border-left-color:var(--sos);background:#FFF1EA}.it.msg{border-left-color:var(--warn)}
-.it small{color:var(--mut)}.it a,.it button{font-size:.8rem;padding:4px 10px;margin:7px 6px 0 0;display:inline-block;color:var(--ink);text-decoration:none;border:1px solid var(--line);border-radius:99px;background:#fff}
-#techBtn{position:fixed;right:16px;bottom:16px;z-index:1000;border-radius:99px;box-shadow:0 4px 14px #0003}
-#tech{display:none;position:fixed;right:16px;bottom:64px;width:370px;max-width:calc(100vw - 32px);max-height:75vh;overflow-y:auto;z-index:1000;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px;box-shadow:0 10px 30px #0003}#tech.on{display:block}
-.kv{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:10px}.kv div{background:#fff;border:1px solid var(--line);border-radius:8px;padding:6px 9px}.kv span{display:block;font-size:.72rem;color:var(--mut)}.kv b{font-size:1.1rem}
-.row{display:flex;gap:6px;margin-bottom:8px;flex-wrap:wrap}.row>*{flex:1;min-width:80px}.cb{height:170px;margin-bottom:10px}
-#raw{font:.74rem/1.4 ui-monospace,Menlo,monospace;background:#F1F3EA;border:1px solid var(--line);border-radius:8px;padding:6px;height:120px;overflow-y:auto;word-break:break-word;color:var(--mut)}
+/* Header & Rotating SMVDU Crest */
+header{
+  position:sticky;top:0;z-index:900;
+  padding:10px 20px;
+  background:linear-gradient(135deg,var(--pine-deep) 0%,var(--pine) 65%,#1C5445 100%);
+  border-bottom:2px solid rgba(229,181,79,.45);
+  box-shadow:0 6px 22px rgba(10,32,26,.22);
+  color:#fff;display:flex;flex-wrap:wrap;gap:10px;align-items:center;
+}
+.brand{display:flex;align-items:center;gap:12px;margin-right:auto}
+.crest-wrap{
+  position:relative;width:54px;height:54px;flex-shrink:0;
+  border-radius:50%;
+  background:radial-gradient(circle,rgba(229,181,79,.22) 0%,rgba(15,49,40,.85) 72%);
+  box-shadow:0 0 0 2px rgba(229,181,79,.55),0 4px 14px rgba(0,0,0,.3);
+  display:grid;place-items:center;cursor:pointer;
+}
+.crest-wrap:hover .spin-cw{animation-duration:8s}
+.crest-wrap:hover .spin-ccw{animation-duration:6s}
+.crest-svg{width:52px;height:52px;overflow:visible}
+.spin-cw{transform-origin:50px 50px;animation:spinCW 28s linear infinite}
+.spin-ccw{transform-origin:50px 50px;animation:spinCCW 18s linear infinite}
+@keyframes spinCW{to{transform:rotate(360deg)}}
+@keyframes spinCCW{to{transform:rotate(-360deg)}}
+@media(prefers-reduced-motion:reduce){.spin-cw,.spin-ccw,.badge.ok::before,.badge.w::before{animation:none}}
+.brand-txt{display:flex;flex-direction:column;line-height:1.15}
+.brand-txt b{font-size:1.12rem;font-weight:800;letter-spacing:-.01em;display:flex;align-items:center;gap:7px}
+.brand-txt span{font-size:.73rem;color:var(--gold-soft);opacity:.9;font-weight:500;letter-spacing:.02em}
+.hdr-controls{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+header .badge{background:rgba(255,255,255,.14);color:#fff;border:1px solid rgba(255,255,255,.15)}
+header .badge.ok{background:#CBEAD8;color:#114A29;border-color:transparent}
+header .badge.d{background:#FAD7CF;color:#991B1B;border-color:transparent}
+header .badge.w{background:#FBE8B8;color:#724B00;border-color:transparent}
+header button:not(.p){background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.28);color:#fff}
+header button:not(.p):hover:not(:disabled){background:rgba(255,255,255,.22)}
+header .p{background:var(--gold);color:var(--pine-deep);border-color:var(--gold);font-weight:700}
+header .p:hover:not(:disabled){background:#F0C362}
+header input{background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.28);color:#fff;padding:7px 11px;font-size:.84rem;width:185px}
+header input::placeholder{color:rgba(255,255,255,.68)}
+
+/* Main Workspace */
+main{max-width:1280px;margin:0 auto;padding:18px 18px 82px;position:relative}
+.card{
+  background:var(--panel);border:1px solid var(--line);border-radius:14px;
+  padding:15px 16px;box-shadow:var(--sh-sm);transition:box-shadow .2s ease;
+}
+.card:hover{box-shadow:var(--sh-md)}
+.g3{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:14px;margin-bottom:14px}
+.g2{display:grid;grid-template-columns:1.55fr 1fr;gap:14px;margin-bottom:14px}
+@media(max-width:860px){.g2{grid-template-columns:1fr}}
+
+/* KPI Cards */
+.kpi{position:relative;overflow:hidden;border-top:3px solid var(--pine)}
+.kpi:nth-child(1){border-top-color:var(--teal)}
+.kpi:nth-child(2){border-top-color:var(--gold)}
+.kpi:nth-child(3){border-top-color:var(--ok)}
+.kpi-top{display:flex;justify-content:space-between;align-items:center;font-size:.78rem;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--mut)}
+.kpi-ico{font-size:1rem;opacity:.85}
+.big{font-size:1.72rem;font-weight:800;line-height:1.18;margin-top:4px;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.sub{color:var(--mut);font-size:.82rem;margin-top:4px}
+
+/* Emergency SOS Banner */
+#sos{
+  display:none;background:linear-gradient(135deg,#DC3D14,#B82B07);color:#fff;
+  border-radius:14px;padding:15px 18px;margin-bottom:16px;
+  justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;
+  border:1px solid rgba(255,255,255,.25);
+  animation:pl 1.2s infinite;
+}
+#sos.on{display:flex}
+@keyframes pl{0%,100%{box-shadow:0 0 0 0 rgba(224,67,25,.65)}50%{box-shadow:0 0 0 12px rgba(224,67,25,0)}}
+@media(prefers-reduced-motion:reduce){#sos{animation:none}}
+#sos button{background:#fff;color:var(--sosd);border-color:#fff;font-weight:800}
+
+/* Map & Incident Feed */
+#map{height:440px;border-radius:11px;border:1px solid var(--line);box-shadow:inset 0 1px 4px rgba(0,0,0,.08)}
+.gw{
+  background:var(--pine-deep);color:var(--gold);border:2.5px solid var(--gold);
+  border-radius:50%;width:28px;height:28px;text-align:center;line-height:23px;
+  font-weight:800;font-size:.82rem;box-shadow:0 2px 8px rgba(0,0,0,.45);
+}
+#inc{max-height:440px;overflow-y:auto;display:flex;flex-direction:column;gap:9px;padding-right:2px}
+#inc:empty::after{
+  content:"No incidents logged yet. Connect gateway over USB or enable Demo Data in Technical settings.";
+  display:block;text-align:center;color:var(--mut);font-size:.86rem;
+  padding:48px 20px;border:1.5px dashed var(--line);border-radius:10px;background:rgba(255,255,255,.5);
+}
+.it{border:1px solid var(--line);border-left:5px solid var(--teal);border-radius:10px;padding:10px 12px;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.03)}
+.it.sos{border-left-color:var(--sos);background:#FFF3ED;border-color:#F3C5B6}
+.it.msg{border-left-color:var(--warn);background:#FFFDF6}
+.it small{color:var(--mut);font-family:var(--mono);font-size:.73rem}
+.it a,.it button{font-size:.78rem;padding:4px 10px;margin:8px 6px 0 0;display:inline-flex;color:var(--ink);text-decoration:none;border:1px solid var(--line);border-radius:99px;background:#F8FAF5}
+.it a:hover,.it button:hover{background:var(--pine);color:#fff;border-color:var(--pine)}
+
+/* AI Rescue Copilot Card */
+.aiCard{
+  border-left:6px solid var(--pine);
+  background:linear-gradient(180deg,#F7FAF4 0%,var(--panel) 100%);
+}
+#aiRes{
+  margin-top:11px;background:#fff;border:1px solid var(--line);border-left:4px solid var(--teal);
+  border-radius:10px;padding:13px 15px;font-size:.91rem;line-height:1.55;white-space:pre-wrap;display:none;
+}
+
+/* Technical Drawer */
+#techBtn{
+  position:fixed;right:18px;bottom:18px;z-index:1000;border-radius:99px;
+  padding:11px 18px;box-shadow:0 6px 20px rgba(15,49,40,.28);border:1px solid rgba(229,181,79,.45);
+}
+#tech{
+  display:none;position:fixed;right:18px;bottom:70px;width:390px;max-width:calc(100vw - 36px);
+  max-height:76vh;overflow-y:auto;z-index:1000;background:var(--panel);
+  border:1px solid var(--line);border-radius:16px;padding:16px;box-shadow:0 16px 42px rgba(10,32,26,.24);
+}
+#tech.on{display:block}
+.kv{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px}
+.kv div{background:#fff;border:1px solid var(--line);border-radius:10px;padding:8px 10px}
+.kv span{display:block;font-size:.7rem;text-transform:uppercase;letter-spacing:.04em;color:var(--mut);font-weight:700}
+.kv b{font-size:1.12rem;font-family:var(--mono);color:var(--pine-deep)}
+.row{display:flex;gap:7px;margin-bottom:9px;flex-wrap:wrap}.row>*{flex:1;min-width:80px}
+.cb{height:170px;margin-bottom:12px;background:#fff;border:1px solid var(--line);border-radius:10px;padding:6px}
+#raw{
+  font:.73rem/1.45 var(--mono);background:#10221D;color:#98E5C0;
+  border:1px solid #234239;border-radius:10px;padding:9px;height:130px;overflow-y:auto;word-break:break-word;
+}
+::-webkit-scrollbar{width:6px;height:6px}
+::-webkit-scrollbar-thumb{background:#BFC9B3;border-radius:99px}
 </style></head><body>
-<header><b>🛰️ LoRa SOS — Gateway</b><button id="bCon" class="p">Connect Gateway (USB)</button><button id="bDis" disabled>Disconnect</button><span id="st" class="badge">OFFLINE</span></header>
+
+<header>
+  <div class="brand">
+    <div class="crest-wrap" title="Shri Mata Vaishno Devi University · Katra, J&K">
+      <svg class="crest-svg" viewBox="0 0 100 100" aria-label="SMVDU Emblem">
+        <defs>
+          <path id="smvduArcTop" d="M 14,50 A 36,36 0 1,1 86,50"/>
+          <path id="smvduArcBot" d="M 86,50 A 36,36 0 1,1 14,50"/>
+        </defs>
+        <!-- Outer Rotating University Ring -->
+        <g class="spin-cw">
+          <circle cx="50" cy="50" r="46" fill="none" stroke="#E5B54F" stroke-width="1.6" stroke-dasharray="4 3"/>
+          <circle cx="50" cy="50" r="32" fill="none" stroke="rgba(229,181,79,0.55)" stroke-width="1"/>
+          <text fill="#F7E9C6" font-size="6.3" font-weight="800" letter-spacing="1.45">
+            <textPath href="#smvduArcTop" startOffset="50%" text-anchor="middle">SHRI MATA VAISHNO DEVI UNIVERSITY</textPath>
+          </text>
+          <text fill="#E5B54F" font-size="6.2" font-weight="700" letter-spacing="1.8">
+            <textPath href="#smvduArcBot" startOffset="50%" text-anchor="middle">• विज्ञानं ब्रह्म • KATRA •</textPath>
+          </text>
+          <circle cx="14" cy="50" r="2.2" fill="#E5B54F"/>
+          <circle cx="86" cy="50" r="2.2" fill="#E5B54F"/>
+        </g>
+        <!-- Counter-Rotating Sacred Lotus / Chakra Petals -->
+        <g class="spin-ccw" stroke="#E5B54F" stroke-width="1.2" fill="rgba(229,181,79,0.16)">
+          <polygon points="50,19 53,27 47,27"/>
+          <polygon points="50,81 53,73 47,73"/>
+          <polygon points="19,50 27,53 27,47"/>
+          <polygon points="81,50 73,53 73,47"/>
+          <polygon points="28,28 35,31 31,35"/>
+          <polygon points="72,72 65,69 69,65"/>
+          <polygon points="72,28 69,35 65,31"/>
+          <polygon points="28,72 31,65 35,69"/>
+        </g>
+        <!-- Inner Stationary Trikuta Peaks & Jyoti Core -->
+        <circle cx="50" cy="50" r="24" fill="#0F3128" stroke="#E5B54F" stroke-width="1.5"/>
+        <!-- Flame of Knowledge (Jyoti) -->
+        <path d="M50 31 C53 36 54 40 50 43 C46 40 47 36 50 31 Z" fill="#FBBF24"/>
+        <circle cx="50" cy="39" r="1.4" fill="#FFFBEB"/>
+        <!-- Trikuta Three Peaks -->
+        <path d="M31 58 L41 44 L47 51 L50 45 L53 51 L59 44 L69 58 Z" fill="#1F6E58" stroke="#CBEAD8" stroke-width="1.1" stroke-linejoin="round"/>
+        <text x="50" y="67" text-anchor="middle" fill="#FFFFFF" font-size="7.5" font-weight="800" letter-spacing="0.8">SMVDU</text>
+      </svg>
+    </div>
+    <div class="brand-txt">
+      <b>🛰️ LoRa SOS — Gateway</b>
+      <span>Shri Mata Vaishno Devi University · Off-Grid Rescue Command</span>
+    </div>
+  </div>
+  <div class="hdr-controls">
+    <input id="psk" type="password" placeholder="🔒 Decrypt key (optional)" title="Shared secret key matching Tourist app">
+    <span id="encSt" class="badge">NO KEY</span>
+    <button id="bCon" class="p">Connect Gateway (USB)</button>
+    <button id="bDis" disabled>Disconnect</button>
+    <span id="st" class="badge">OFFLINE</span>
+  </div>
+</header>
+
 <main>
-<div id="sos"><div><strong style="font-size:1.1rem">🚨 EMERGENCY SOS RECEIVED</strong><div id="sosT" style="font-size:.9rem;margin-top:2px"></div></div><button id="bAck" class="d">Acknowledge &amp; Mute</button></div>
-<div class="g3">
-<div class="card"><div class="sub">Tourist link</div><div id="lq" class="big">No signal yet</div><div id="lqS" class="sub">Waiting for first message…</div></div>
-<div class="card"><div class="sub">Distance from gateway</div><div id="dist" class="big">—</div><div id="distS" class="sub">Drag the green “G” to set gateway position</div></div>
-<div class="card"><div class="sub">Tourist location accuracy</div><div id="accv" class="big">—</div><div id="lastSeen" class="sub">Last heard: never</div></div></div>
-<div class="g2"><div class="card"><h2>Live Map<span><button id="bMe">📍 Gateway = my location</button></span></h2><div id="map"></div></div>
-<div class="card"><h2>Messages &amp; Alerts<span id="ci" class="badge">0</span></h2><div id="inc"></div></div></div>
+  <div id="sos">
+    <div>
+      <strong style="font-size:1.12rem;letter-spacing:.01em">🚨 EMERGENCY SOS RECEIVED</strong>
+      <div id="sosT" style="font-size:.92rem;margin-top:2px;opacity:.95"></div>
+    </div>
+    <button id="bAck" class="d">Acknowledge &amp; Mute</button>
+  </div>
+
+  <div class="g3">
+    <div class="card kpi">
+      <div class="kpi-top"><span>Tourist Radio Link</span><span class="kpi-ico">📶</span></div>
+      <div id="lq" class="big">No signal yet</div>
+      <div id="lqS" class="sub">Waiting for first LoRa packet…</div>
+    </div>
+    <div class="card kpi">
+      <div class="kpi-top"><span>Distance &amp; Bearing</span><span class="kpi-ico">🧭</span></div>
+      <div id="dist" class="big">—</div>
+      <div id="distS" class="sub">Drag the gold “G” to set gateway position</div>
+    </div>
+    <div class="card kpi">
+      <div class="kpi-top"><span>GPS Fix Accuracy</span><span class="kpi-ico">🎯</span></div>
+      <div id="accv" class="big">—</div>
+      <div id="lastSeen" class="sub">Last heard: never</div>
+    </div>
+  </div>
+
+  <div class="g2">
+    <div class="card">
+      <h2>Live Tactical Map<span><button id="bMe">📍 Gateway = my location</button></span></h2>
+      <div id="map"></div>
+    </div>
+    <div class="card">
+      <h2>Messages &amp; Alerts<span id="ci" class="badge">0</span></h2>
+      <div id="inc"></div>
+    </div>
+  </div>
+
+  <div class="card aiCard">
+    <h2>🤖 AI Rescue Copilot (Online)<span id="aiSt" class="badge">READY</span></h2>
+    <div class="row" style="align-items:center">
+      <input id="gKey" type="password" placeholder="Gemini API Key (AI Studio)" style="flex:2;min-width:180px">
+      <select id="gMod" style="flex:1;min-width:155px">
+        <option value="gemini-3-flash">gemini-3-flash</option>
+        <option value="gemini-2.5-flash">gemini-2.5-flash</option>
+        <option value="gemini-4-hydrogen">gemini-4-hydrogen</option>
+      </select>
+      <label style="display:flex;align-items:center;gap:6px;font-size:.84rem;flex:none;cursor:pointer;font-weight:600;color:var(--pine-deep)">
+        <input id="autoSos" type="checkbox" checked> Auto-triage SOS
+      </label>
+      <button id="bAiSum" class="ok" style="flex:none">Summarize Log</button>
+    </div>
+    <div class="row" style="margin-bottom:0">
+      <input id="aiPrompt" placeholder="Ask rescue AI (e.g. nearest road access, dispatch brief, medical triage)…" style="flex:5">
+      <button id="bAiSend" class="p" style="flex:1">Ask AI</button>
+    </div>
+    <div id="aiRes"></div>
+  </div>
 </main>
+
 <button id="techBtn" class="p">⚙ Technical</button>
-<div id="tech"><h2>Technical details<span id="sfBadge" class="badge">SF--</span></h2>
-<div class="kv"><div><span>RSSI</span><b id="vR">--</b></div><div><span>SNR</span><b id="vS">--</b></div><div><span>Packets</span><b id="vP">0</b></div><div><span>Est. delivery</span><b id="vD">--</b></div></div>
-<div class="sub" style="margin-bottom:8px">Spreading factor is set by <code>LORA_SF</code> in the firmware of both boards. The value shown here is read live from the gateway.</div>
-<div class="cb"><canvas id="ch"></canvas></div>
-<h2>Field-test CSV</h2><div class="row"><input id="distIn" type="number" placeholder="Distance (m)"><select id="env"><option>Open_LoS</option><option>Hostel_Room_to_Gate</option><option>Building_NLoS</option><option>Foliage</option><option>Desk_Test</option></select><button id="bCsv" class="ok">Export</button></div>
-<div class="row"><button id="bSim">Demo data: Off</button><button id="bClr">Clear</button></div>
-<h2>Raw serial</h2><div id="raw"></div></div>
+<div id="tech">
+  <h2>Technical Telemetry<span id="sfBadge" class="badge">SF--</span></h2>
+  <div class="kv">
+    <div><span>RSSI</span><b id="vR">--</b></div>
+    <div><span>SNR</span><b id="vS">--</b></div>
+    <div><span>Packets</span><b id="vP">0</b></div>
+    <div><span>Est. delivery</span><b id="vD">--</b></div>
+  </div>
+  <div class="sub" style="margin-bottom:10px">Spreading factor is set by <code>LORA_SF</code> in the firmware of both boards. The value shown here is read live from the gateway.</div>
+  <div class="cb"><canvas id="ch"></canvas></div>
+  <h2>Field-test CSV</h2>
+  <div class="row">
+    <input id="distIn" type="number" placeholder="Distance (m)">
+    <select id="env">
+      <option>Open_LoS</option>
+      <option>Hostel_Room_to_Gate</option>
+      <option>Building_NLoS</option>
+      <option>Foliage</option>
+      <option>Desk_Test</option>
+    </select>
+    <button id="bCsv" class="ok">Export</button>
+  </div>
+  <div class="row">
+    <button id="bSim">Demo data: Off</button>
+    <button id="bClr">Clear</button>
+  </div>
+  <h2>Raw Serial Monitor</h2>
+  <div id="raw"></div>
+</div>
+
 <script>
-const $=id=>document.getElementById(id),now=()=>new Date().toLocaleTimeString("en-IN",{hour12:false});
+const $=id=>document.getElementById(id),now=()=>new Date().toLocaleTimeString("en-IN",{hour12:false}),enc=new TextEncoder(),decTxt=new TextDecoder();
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const badge=(t,c="")=>{$("st").textContent=t;$("st").className="badge "+c};
+const setBadge=(id,t,c="")=>{$(id).textContent=t;$(id).className="badge "+c};
 $("techBtn").onclick=()=>$("tech").classList.toggle("on");
 function rawLog(t){const d=document.createElement("div");d.textContent=t;$("raw").appendChild(d);$("raw").scrollTop=1e9;if($("raw").children.length>200)$("raw").firstChild.remove()}
-function Q(r,sf){const m=r-(sf>=12?-140:-123),k=m>40?3:m>25?2:m>10?1:0;return{l:["Weak","Fair","Good","Excellent"][k],c:["#C62828","#B7791F","#2E7D4F","#1F5C4A"][k],b:"▮".repeat(k+1)+"▯".repeat(3-k),t:["Barely connected — messages may fail","Usable — expect some delays","Reliable connection","Strong, stable connection"][k]}}
+function Q(r,sf){const m=r-(sf>=12?-140:-123),k=m>40?3:m>25?2:m>10?1:0;return{l:["Weak","Fair","Good","Excellent"][k],c:["#C62828","#B47418","#237A4B","#164538"][k],b:"▮".repeat(k+1)+"▯".repeat(3-k),t:["Barely connected — messages may fail","Usable — expect some delays","Reliable connection","Strong, stable connection"][k]}}
 const hav=(a,b,c,d)=>{const R=6371e3,r=x=>x*Math.PI/180,h=Math.sin(r(c-a)/2)**2+Math.cos(r(a))*Math.cos(r(c))*Math.sin(r(d-b)/2)**2;return 2*R*Math.asin(Math.sqrt(h))};
-// siren
+const brg=(a,b,c,d)=>{const r=x=>x*Math.PI/180,y=Math.sin(r(d-b))*Math.cos(r(c)),x=Math.cos(r(a))*Math.sin(r(c))-Math.sin(r(a))*Math.cos(r(c))*Math.cos(r(d-b)),deg=((Math.atan2(y,x)*180/Math.PI)+360)%360;return`${String(Math.round(deg)).padStart(3,"0")}° ${["N","NE","E","SE","S","SW","W","NW"][Math.round(deg/45)%8]}`};
+
+// E2E Decryption (PBKDF2 -> AES-256-CTR + 32-bit HMAC-SHA256)
+let cryptoKeys=null,cachedPsk="";
+$("psk").value=localStorage.getItem("lora_psk")||"";
+const syncEncBadge=()=>$("psk").value.trim()?setBadge("encSt","🔒 KEY SET","ok"):setBadge("encSt","NO KEY");
+$("psk").oninput=()=>{localStorage.setItem("lora_psk",$("psk").value);cryptoKeys=null;syncEncBadge()};
+syncEncBadge();
+async function getKeys(pass){
+  if(cryptoKeys&&cachedPsk===pass)return cryptoKeys;
+  const base=await crypto.subtle.importKey("raw",enc.encode(pass),"PBKDF2",false,["deriveBits"]);
+  const bits=await crypto.subtle.deriveBits({name:"PBKDF2",salt:enc.encode("lora-sos-e2e-v1"),iterations:60000,hash:"SHA-256"},base,512);
+  const aesKey=await crypto.subtle.importKey("raw",bits.slice(0,32),"AES-CTR",false,["encrypt","decrypt"]);
+  const macKey=await crypto.subtle.importKey("raw",bits.slice(32,64),{name:"HMAC",hash:"SHA-256"},false,["sign"]);
+  cryptoKeys={aesKey,macKey};cachedPsk=pass;return cryptoKeys;
+}
+const fromB64u=s=>{const b=s.replace(/-/g,"+").replace(/_/g,"/")+"===".slice((s.length+3)%4);const bin=atob(b),u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);return u};
+const toB64u=u=>btoa(String.fromCharCode(...u)).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
+function unpackPlain(buf){
+  const dv=new DataView(buf.buffer,buf.byteOffset,buf.byteLength),t=buf[0];
+  if((t===1||t===2)&&buf.length>=11){
+    const lat=(dv.getInt32(1,false)/1e5).toFixed(5),lon=(dv.getInt32(5,false)/1e5).toFixed(5),acc=dv.getUint16(9,false);
+    if(t===1){const note=decTxt.decode(buf.slice(11));return note?`SOS:${lat}:${lon}:${acc}:${note}`:`SOS:${lat}:${lon}:${acc}`}
+    return `LOC:${lat}:${lon}:${acc}`;
+  }
+  if(t===3&&buf.length>=1)return `MSG:${decTxt.decode(buf.slice(1))}`;
+  throw new Error("Unknown packet format");
+}
+async function decryptPayload(b64){
+  const pass=$("psk").value.trim();if(!pass)throw new Error("No decryption key set");
+  const wire=fromB64u(b64);if(wire.length<9)throw new Error("Packet truncated");
+  const ivCt=wire.slice(0,wire.length-4),mac=wire.slice(wire.length-4);
+  const {aesKey,macKey}=await getKeys(pass);
+  const exp=new Uint8Array(await crypto.subtle.sign("HMAC",macKey,ivCt)).slice(0,4);
+  let diff=0;for(let i=0;i<4;i++)diff|=mac[i]^exp[i];
+  if(diff!==0)throw new Error("Invalid key or corrupted packet");
+  const ctr=new Uint8Array(16);ctr.set(ivCt.slice(0,4),0);
+  const plain=new Uint8Array(await crypto.subtle.decrypt({name:"AES-CTR",counter:ctr,length:64},aesKey,ivCt.slice(4)));
+  return unpackPlain(plain);
+}
+async function encryptDemo(p){
+  const pass=$("psk").value.trim();if(!pass)return p;
+  const parts=p.split(":"),k=parts[0];
+  const nb=k==="SOS"?enc.encode(parts.slice(4).join(":")).slice(0,23):new Uint8Array(0);
+  const buf=k==="MSG"?(()=>{const m=enc.encode(parts.slice(1).join(":")).slice(0,33),b=new Uint8Array(1+m.length);b[0]=3;b.set(m,1);return b})():(()=>{const b=new Uint8Array(11+nb.length),dv=new DataView(b.buffer);b[0]=k==="SOS"?1:2;dv.setInt32(1,Math.round(+parts[1]*1e5),false);dv.setInt32(5,Math.round(+parts[2]*1e5),false);dv.setUint16(9,+parts[3]||0,false);b.set(nb,11);return b})();
+  const {aesKey,macKey}=await getKeys(pass),iv=crypto.getRandomValues(new Uint8Array(4)),ctr=new Uint8Array(16);ctr.set(iv,0);
+  const ct=new Uint8Array(await crypto.subtle.encrypt({name:"AES-CTR",counter:ctr,length:64},aesKey,buf));
+  const ivCt=new Uint8Array(4+ct.length);ivCt.set(iv,0);ivCt.set(ct,4);
+  const sig=new Uint8Array(await crypto.subtle.sign("HMAC",macKey,ivCt)).slice(0,4);
+  const wire=new Uint8Array(ivCt.length+4);wire.set(ivCt,0);wire.set(sig,ivCt.length);
+  return "ENC:"+toB64u(wire);
+}
+
+// Siren
 let sir=null,ac=null;function siren(){if(sir)return;try{ac=ac||new(window.AudioContext||window.webkitAudioContext)();const bp=()=>{if(ac.state==="suspended")ac.resume();const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime;o.type="sawtooth";o.frequency.setValueAtTime(880,t);o.frequency.setValueAtTime(660,t+.18);g.gain.setValueAtTime(.12,t);g.gain.exponentialRampToValueAtTime(.001,t+.36);o.connect(g);g.connect(ac.destination);o.start();o.stop(t+.38)};bp();sir=setInterval(bp,900)}catch(_){}}
 $("bAck").onclick=()=>{clearInterval(sir);sir=null;$("sos").classList.remove("on")};
 const alarm=m=>{$("sosT").textContent=m;$("sos").classList.add("on");siren()};
-// Google Maps (via Leaflet tile layers: Streets & Satellite Hybrid)
-let map=null,gwM=null,tM=null,tC=null,line=null,pl=null,crumbs=[],last=null,gw=[28.7041,77.1025];
+
+// Google Maps (defaulting to SMVDU Katra campus if no saved location)
+let map=null,gwM=null,tM=null,tC=null,line=null,pl=null,crumbs=[],last=null,gw=[32.9417,74.9541];
 try{const s=JSON.parse(localStorage.getItem("gw"));if(s)gw=s}catch(_){}
 if(typeof L!=="undefined"){
- const gMap=L.tileLayer("https://{s}.google.com/vt/lyrs=m&x={x}&y={y}&z={z}",{maxZoom:20,subdomains:["mt0","mt1","mt2","mt3"],attribution:"© Google Maps"});
- const gSat=L.tileLayer("https://{s}.google.com/vt/lyrs=y&x={x}&y={y}&z={z}",{maxZoom:20,subdomains:["mt0","mt1","mt2","mt3"],attribution:"© Google Maps"});
- map=L.map("map",{center:gw,zoom:16,layers:[gMap]});
- L.control.layers({"Google Map":gMap,"Satellite":gSat}).addTo(map);
- pl=L.polyline([],{color:"#0F7C8A",weight:3}).addTo(map);line=L.polyline([],{color:"#5C6B64",weight:2,dashArray:"6 6"}).addTo(map);
- gwM=L.marker(gw,{draggable:true,icon:L.divIcon({html:'<div class="gw">G</div>',className:"",iconSize:[26,26]})}).addTo(map).bindTooltip("Gateway (drag to move)");
- gwM.on("dragend",()=>setGw([gwM.getLatLng().lat,gwM.getLatLng().lng]))}
-else $("map").innerHTML="<p style='padding:16px;color:#5C6B64'>Map library unavailable offline.</p>";
+  const gMap=L.tileLayer("https://{s}.google.com/vt/lyrs=m&x={x}&y={y}&z={z}",{maxZoom:20,subdomains:["mt0","mt1","mt2","mt3"],attribution:"© Google Maps"});
+  const gSat=L.tileLayer("https://{s}.google.com/vt/lyrs=y&x={x}&y={y}&z={z}",{maxZoom:20,subdomains:["mt0","mt1","mt2","mt3"],attribution:"© Google Maps"});
+  map=L.map("map",{center:gw,zoom:16,layers:[gMap]});
+  L.control.layers({"Google Map":gMap,"Satellite":gSat}).addTo(map);
+  pl=L.polyline([],{color:"#0E7482",weight:3.5}).addTo(map);
+  line=L.polyline([],{color:"#55665F",weight:2,dashArray:"6 6"}).addTo(map);
+  gwM=L.marker(gw,{draggable:true,icon:L.divIcon({html:'<div class="gw">G</div>',className:"",iconSize:[28,28]})}).addTo(map).bindTooltip("SMVDU Gateway (drag to move)");
+  gwM.on("dragend",()=>setGw([gwM.getLatLng().lat,gwM.getLatLng().lng]));
+}else $("map").innerHTML="<p style='padding:16px;color:#55665F'>Map library unavailable offline.</p>";
+
 function setGw(p){gw=p;try{localStorage.setItem("gw",JSON.stringify(gw))}catch(_){}if(gwM)gwM.setLatLng(gw);refreshDist()}
-$("bMe").onclick=()=>navigator.geolocation?navigator.geolocation.getCurrentPosition(p=>{setGw([p.coords.latitude,p.coords.longitude]);if(map)map.setView(gw,17)},()=>alert("Location unavailable — drag the green G instead."),{enableHighAccuracy:true,timeout:15000}):alert("No geolocation — drag the green G.");
-function refreshDist(){if(!last)return;const d=hav(gw[0],gw[1],last[0],last[1]);$("dist").textContent=d>=1000?(d/1000).toFixed(2)+" km":Math.round(d)+" m";$("distS").textContent="Straight-line from gateway";if(line)line.setLatLngs([gw,last])}
-function pin(lat,lon,label,sos,a){if(isNaN(lat)||isNaN(lon))return;last=[lat,lon];$("accv").textContent=a?"±"+a+" m":"Manual";$("accv").style.color=a?(a<=15?"#2E7D4F":a<=50?"#B7791F":"#C62828"):"";refreshDist();if(!map)return;
- crumbs.push(last);pl.setLatLngs(crumbs);if(tM)map.removeLayer(tM);if(tC)map.removeLayer(tC);
- if(a>0)tC=L.circle(last,{radius:a,color:"#0F7C8A",weight:1,fillOpacity:.12}).addTo(map);
- tM=L.circleMarker(last,{radius:sos?11:8,color:sos?"#E8481C":"#0F7C8A",fillColor:sos?"#E8481C":"#2E7D4F",fillOpacity:.85,weight:3}).addTo(map).bindPopup(`<b>${esc(label)}</b><br>${lat.toFixed(5)}, ${lon.toFixed(5)}${a?"<br>±"+a+" m":""}`).openPopup();map.fitBounds(L.latLngBounds([gw,last]).pad(.4),{maxZoom:17})}
-// chart
-let ch=null;if(typeof Chart!=="undefined")ch=new Chart($("ch"),{type:"line",data:{labels:[],datasets:[{label:"RSSI",data:[],borderColor:"#0F7C8A",yAxisID:"a",tension:.25},{label:"SNR",data:[],borderColor:"#B7791F",yAxisID:"b",tension:.25}]},options:{responsive:true,maintainAspectRatio:false,animation:false,scales:{x:{ticks:{color:"#5C6B64"}},a:{position:"left",suggestedMin:-130,suggestedMax:-30,ticks:{color:"#0F7C8A"}},b:{position:"right",suggestedMin:-20,suggestedMax:15,ticks:{color:"#B7791F"},grid:{drawOnChartArea:false}}},plugins:{legend:{labels:{color:"#1B2B26"}}}}});
-// incidents
-let nI=0,heard=null;
-function addInc(cls,title,detail,coords){nI++;$("ci").textContent=nI;const d=document.createElement("div");d.className="it "+cls;
- d.innerHTML=`<b>${esc(title)}</b> <small>${now()}</small><div>${esc(detail)}</div>`+(coords?`<a target="_blank" rel="noopener" href="https://www.google.com/maps?q=${coords[0]},${coords[1]}">Navigate</a><button data-c="${coords[0]}, ${coords[1]}">Copy coords</button>`:"");
- const cb=d.querySelector("button");if(cb)cb.onclick=()=>{navigator.clipboard&&navigator.clipboard.writeText(cb.dataset.c);cb.textContent="Copied"};
- $("inc").prepend(d)}
-// parser
+$("bMe").onclick=()=>navigator.geolocation?navigator.geolocation.getCurrentPosition(p=>{setGw([p.coords.latitude,p.coords.longitude]);if(map)map.setView(gw,17)},()=>alert("Location unavailable — drag the gold G instead."),{enableHighAccuracy:true,timeout:15000}):alert("No geolocation — drag the gold G.");
+function refreshDist(){if(!last)return;const d=hav(gw[0],gw[1],last[0],last[1]),b=brg(gw[0],gw[1],last[0],last[1]);$("dist").textContent=(d>=1000?(d/1000).toFixed(2)+" km":Math.round(d)+" m")+` · ${b}`;$("distS").textContent="Straight-line & heading from gateway";if(line)line.setLatLngs([gw,last])}
+function pin(lat,lon,label,sos,a){
+  if(isNaN(lat)||isNaN(lon))return;
+  last=[lat,lon];$("accv").textContent=a?"±"+a+" m":"Manual";
+  $("accv").style.color=a?(a<=15?"#237A4B":a<=50?"#B47418":"#C62828"):"";
+  refreshDist();if(!map)return;
+  crumbs.push(last);pl.setLatLngs(crumbs);if(tM)map.removeLayer(tM);if(tC)map.removeLayer(tC);
+  if(a>0)tC=L.circle(last,{radius:a,color:"#0E7482",weight:1,fillOpacity:.12}).addTo(map);
+  tM=L.circleMarker(last,{radius:sos?11:8,color:sos?"#E04319":"#0E7482",fillColor:sos?"#E04319":"#237A4B",fillOpacity:.88,weight:3}).addTo(map).bindPopup(`<b>${esc(label)}</b><br>${lat.toFixed(5)}, ${lon.toFixed(5)}${a?"<br>±"+a+" m":""}`).openPopup();
+  map.fitBounds(L.latLngBounds([gw,last]).pad(.4),{maxZoom:17});
+}
+
+// Gemini AI Rescue Copilot (Online)
+$("gKey").value=localStorage.getItem("lora_gemini_key")||"";
+$("gKey").oninput=()=>localStorage.setItem("lora_gemini_key",$("gKey").value.trim());
+async function askGemini(promptText){
+  const key=$("gKey").value.trim(),model=$("gMod").value;
+  if(!key){setBadge("aiSt","NO API KEY","w");$("aiRes").style.display="block";$("aiRes").textContent="Enter a Gemini API key above to use AI Rescue Copilot.";return}
+  setBadge("aiSt","ANALYZING…","w");$("aiRes").style.display="block";$("aiRes").textContent="Contacting "+model+"…";
+  const ctx=`Gateway GPS: ${gw[0].toFixed(5)}, ${gw[1].toFixed(5)}. Last Tourist GPS: ${last?`${last[0].toFixed(5)}, ${last[1].toFixed(5)} (${$("dist").textContent})`:"Unknown"}. Recent incidents:\n${incHistory.slice(0,12).join("\n")||"None yet"}`;
+  try{
+    const r=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,{
+      method:"POST",
+      headers:{"Content-Type":"application/json","x-goog-api-key":key},
+      body:JSON.stringify({
+        systemInstruction:{parts:[{text:"You are an emergency Search & Rescue (SAR) AI coordinator assisting a LoRa SOS gateway operator. Be concise, structured, and actionable (use short bullet points for immediate dispatch steps, medical priority, and terrain/navigation guidance)."}]},
+        contents:[{role:"user",parts:[{text:`CONTEXT:\n${ctx}\n\nREQUEST:\n${promptText}`}]}],
+        generationConfig:{temperature:0.3,maxOutputTokens:450}
+      })
+    });
+    const j=await r.json();
+    if(!r.ok)throw new Error(j.error?.message||`HTTP ${r.status}`);
+    const out=j.candidates?.[0]?.content?.parts?.map(p=>p.text).join("")||"No response.";
+    $("aiRes").textContent=out;setBadge("aiSt","UPDATED "+now(),"ok");
+  }catch(e){
+    $("aiRes").textContent="AI Error: "+e.message;setBadge("aiSt","API ERROR","d");
+  }
+}
+$("bAiSend").onclick=()=>{const q=$("aiPrompt").value.trim();if(q)askGemini(q)};
+$("aiPrompt").onkeydown=e=>{if(e.key==="Enter")$("bAiSend").click()};
+$("bAiSum").onclick=()=>askGemini("Summarize all logged incidents chronologically, assess current victim status and radio link reliability, and recommend next rescue steps.");
+
+// Chart
+let ch=null;if(typeof Chart!=="undefined")ch=new Chart($("ch"),{type:"line",data:{labels:[],datasets:[{label:"RSSI",data:[],borderColor:"#0E7482",yAxisID:"a",tension:.25},{label:"SNR",data:[],borderColor:"#B47418",yAxisID:"b",tension:.25}]},options:{responsive:true,maintainAspectRatio:false,animation:false,scales:{x:{ticks:{color:"#55665F"}},a:{position:"left",suggestedMin:-130,suggestedMax:-30,ticks:{color:"#0E7482"}},b:{position:"right",suggestedMin:-20,suggestedMax:15,ticks:{color:"#B47418"},grid:{drawOnChartArea:false}}},plugins:{legend:{labels:{color:"#14241F"}}}}});
+
+// Incidents
+let nI=0,heard=null,incHistory=[];
+function addInc(cls,title,detail,coords,encFlag=false){
+  nI++;$("ci").textContent=nI;
+  const ts=now();incHistory.unshift(`[${ts}] ${encFlag?"[E2E] ":""}${title}: ${detail}`);
+  const d=document.createElement("div");d.className="it "+cls;
+  const lockTag=encFlag?` <span class="badge ok" style="font-size:.66rem;padding:2px 7px">🔒 E2E</span>`:"";
+  d.innerHTML=`<b>${esc(title)}</b>${lockTag} <small>${ts}</small><div>${esc(detail)}</div>`
+    +(coords?`<a target="_blank" rel="noopener" href="https://www.google.com/maps?q=${coords[0]},${coords[1]}">Navigate</a><button data-c="${coords[0]}, ${coords[1]}">Copy coords</button>`:"")
+    +`<button class="aiBtn">✨ AI Triage</button>`;
+  const cb=d.querySelector("button[data-c]");if(cb)cb.onclick=()=>{navigator.clipboard&&navigator.clipboard.writeText(cb.dataset.c);cb.textContent="Copied"};
+  d.querySelector(".aiBtn").onclick=()=>askGemini(`Provide immediate SAR dispatch & medical triage guidance for this alert: "${title} — ${detail}"${coords?` at GPS ${coords[0]}, ${coords[1]}`:""}.`);
+  $("inc").prepend(d);
+}
+
+// Parser
 let pk=[],seqs=new Set(),maxSeq=0,curSf=7;
 function parse(l){l=l.trim();if(!l||l.startsWith("Time_ms,"))return null;
- if(l.includes("Gateway Node Ready")){const m=l.match(/SF(\d+)/);return{ev:"ON",sf:m?+m[1]:7,raw:l}}
- if(l.includes("FATAL: LoRa init failed"))return{ev:"FAULT",raw:l};
- const p=l.split(","),n=p.length;if(n<7)return null;
- const o={ev:"PKT",timeMs:+p[0],seq:+p[1],type:p[2],payload:p.slice(3,n-3).join(","),rssi:+p[n-3],snr:+p[n-2],sf:+p[n-1],at:new Date().toISOString()};
- return isNaN(o.timeMs)||isNaN(o.rssi)||isNaN(o.snr)?null:o}
+  if(l.includes("Gateway Node Ready")){const m=l.match(/SF(\d+)/);return{ev:"ON",sf:m?+m[1]:7,raw:l}}
+  if(l.includes("FATAL: LoRa init failed"))return{ev:"FAULT",raw:l};
+  const p=l.split(","),n=p.length;if(n<7)return null;
+  const o={ev:"PKT",timeMs:+p[0],seq:+p[1],type:p[2],payload:p.slice(3,n-3).join(","),rssi:+p[n-3],snr:+p[n-2],sf:+p[n-1],at:new Date().toISOString()};
+  return isNaN(o.timeMs)||isNaN(o.rssi)||isNaN(o.snr)?null:o}
 function setSf(sf){curSf=sf;$("sfBadge").textContent="SF"+sf}
-function handle(line){if(!line.trim())return;rawLog(line);const p=parse(line);if(!p)return;
- if(p.ev==="ON"){setSf(p.sf);badge("GATEWAY ONLINE · SF"+p.sf,"ok");return}
- if(p.ev==="FAULT"){badge("RADIO FAULT","d");addInc("sos","Radio fault","LoRa module failed to start. Check wiring and 3.3 V.");return}
- pk.push(p);heard=Date.now();setSf(p.sf);
- if(p.seq===1&&maxSeq>1){seqs.clear();maxSeq=0}if(p.seq>0){seqs.add(p.seq);maxSeq=Math.max(maxSeq,p.seq)}
- const pdr=maxSeq>0?Math.min(100,seqs.size/maxSeq*100):100,q=Q(p.rssi,p.sf);
- $("lq").textContent=`${q.l} ${q.b}`;$("lq").style.color=q.c;$("lqS").textContent=q.t;
- $("vR").textContent=p.rssi+" dBm";$("vS").textContent=p.snr.toFixed(1)+" dB";$("vP").textContent=pk.length;$("vD").textContent=pdr.toFixed(0)+"%";
- if(ch){const d=ch.data;d.labels.push("#"+p.seq);d.datasets[0].data.push(p.rssi);d.datasets[1].data.push(p.snr);if(d.labels.length>35){d.labels.shift();d.datasets.forEach(x=>x.data.shift())}ch.update()}
- if(p.type==="TEST")return;
- if(p.type==="CFG"){addInc("","Range mode changed","Both devices switched to "+p.payload);return}
- if(p.type==="SOS"){const m=`Hardware SOS button pressed (${p.payload})`;addInc("sos","🚨 SOS",m,last);alarm("Hardware SOS · signal "+q.l);if(last)pin(last[0],last[1],"Hardware SOS (last known location)",true,0)}
- else if(p.type==="BLE"){const s=p.payload.split(":"),t=(s[0]||"").toUpperCase(),lat=parseFloat(s[1]),lon=parseFloat(s[2]),num=/^\d+$/.test(s[3]||""),a=num?+s[3]:0;
-  if(t==="SOS"&&s.length>=3){const note=(num?s.slice(4):s.slice(3)).join(":")||"Emergency";addInc("sos","🚨 SOS: "+note,`Location ${lat.toFixed(5)}, ${lon.toFixed(5)}${a?" (±"+a+" m)":""} · signal ${q.l}`,[lat,lon]);alarm(`${note} @ ${lat.toFixed(4)}, ${lon.toFixed(4)}`);pin(lat,lon,"SOS: "+note,true,a)}
-  else if(t==="LOC"&&s.length>=3){addInc("",`Location update`,`${lat.toFixed(5)}, ${lon.toFixed(5)}${a?" (±"+a+" m)":""}`,[lat,lon]);pin(lat,lon,"Tourist location",false,a)}
-  else if(t==="MSG")addInc("msg","💬 Message",s.slice(1).join(":")+` · signal ${q.l}`);
-  else addInc("","Data",p.payload)}
- else addInc("",p.type,p.payload)}
+async function handle(line){if(!line.trim())return;rawLog(line);const p=parse(line);if(!p)return;
+  if(p.ev==="ON"){setSf(p.sf);badge("GATEWAY ONLINE · SF"+p.sf,"ok");return}
+  if(p.ev==="FAULT"){badge("RADIO FAULT","d");addInc("sos","Radio fault","LoRa module failed to start. Check wiring and 3.3 V.");return}
+  pk.push(p);heard=Date.now();setSf(p.sf);
+  if(p.seq===1&&maxSeq>1){seqs.clear();maxSeq=0}if(p.seq>0){seqs.add(p.seq);maxSeq=Math.max(maxSeq,p.seq)}
+  const pdr=maxSeq>0?Math.min(100,seqs.size/maxSeq*100):100,q=Q(p.rssi,p.sf);
+  $("lq").textContent=`${q.l} ${q.b}`;$("lq").style.color=q.c;$("lqS").textContent=q.t;
+  $("vR").textContent=p.rssi+" dBm";$("vS").textContent=p.snr.toFixed(1)+" dB";$("vP").textContent=pk.length;$("vD").textContent=pdr.toFixed(0)+"%";
+  if(ch){const d=ch.data;d.labels.push("#"+p.seq);d.datasets[0].data.push(p.rssi);d.datasets[1].data.push(p.snr);if(d.labels.length>35){d.labels.shift();d.datasets.forEach(x=>x.data.shift())}ch.update()}
+  if(p.type==="TEST")return;
+  if(p.type==="CFG"){addInc("","Range mode changed","Both devices switched to "+p.payload);return}
+  if(p.type==="SOS"){const m=`Hardware SOS button pressed (${p.payload})`;addInc("sos","🚨 SOS",m,last);alarm("Hardware SOS · signal "+q.l);if(last)pin(last[0],last[1],"Hardware SOS (last known location)",true,0);return}
+  if(p.type==="BLE"){
+    let rawPay=p.payload,wasEnc=false;
+    if(rawPay.startsWith("ENC:")){
+      try{rawPay=await decryptPayload(rawPay.slice(4));wasEnc=true;}
+      catch(e){addInc("msg","🔒 Encrypted Packet (Locked)",`${e.message} · signal ${q.l}`);return}
+    }
+    const s=rawPay.split(":"),t=(s[0]||"").toUpperCase(),lat=parseFloat(s[1]),lon=parseFloat(s[2]),num=/^\d+$/.test(s[3]||""),a=num?+s[3]:0;
+    if(t==="SOS"&&s.length>=3){
+      const note=(num?s.slice(4):s.slice(3)).join(":")||"Emergency";
+      const det=`Location ${lat.toFixed(5)}, ${lon.toFixed(5)}${a?" (±"+a+" m)":""} · signal ${q.l}`;
+      addInc("sos","🚨 SOS: "+note,det,[lat,lon],wasEnc);
+      alarm(`${wasEnc?"🔒 ":""}${note} @ ${lat.toFixed(4)}, ${lon.toFixed(4)}`);
+      pin(lat,lon,"SOS: "+note,true,a);
+      if($("autoSos").checked&&$("gKey").value.trim())askGemini(`URGENT SOS RECEIVED: "${note}" at ${lat.toFixed(5)}, ${lon.toFixed(5)} (±${a}m), ${$("dist").textContent} from gateway, LoRa RSSI ${p.rssi} dBm (${q.l}). Provide immediate rescue & medical triage steps.`);
+    }
+    else if(t==="LOC"&&s.length>=3){addInc("",`Location update`,`${lat.toFixed(5)}, ${lon.toFixed(5)}${a?" (±"+a+" m)":""}`,[lat,lon],wasEnc);pin(lat,lon,"Tourist location",false,a)}
+    else if(t==="MSG")addInc("msg","💬 Message",s.slice(1).join(":")+` · signal ${q.l}`,null,wasEnc);
+    else addInc("","Data",rawPay,null,wasEnc)
+  }else addInc("",p.type,p.payload)}
 setInterval(()=>{if(heard){const s=Math.round((Date.now()-heard)/1000);$("lastSeen").textContent="Last heard: "+(s<60?s+" s":Math.round(s/60)+" min")+" ago"}},1000);
-// serial
+
+// Serial
 let port=null,rd=null,wr=null,keep=false;
 async function cmd(c){if(!wr){alert("Connect the gateway over USB first.");return}await wr.write(new TextEncoder().encode(c+"\n"))}
 $("bCon").onclick=async()=>{if(!("serial" in navigator)){alert("Web Serial needs desktop Chrome or Edge.");return}
- try{port=await navigator.serial.requestPort();await port.open({baudRate:115200});keep=true;$("bCon").disabled=true;$("bDis").disabled=false;badge("SERIAL CONNECTED","ok");
-  wr=port.writable.getWriter();const dec=new TextDecoderStream();port.readable.pipeTo(dec.writable).catch(()=>{});rd=dec.readable.getReader();let buf="";
-  while(keep){const{value,done}=await rd.read();if(done)break;buf+=value;const ls=buf.split(/\r?\n/);buf=ls.pop();ls.forEach(handle)}}
- catch(e){badge("PORT ERROR","d");alert("Could not open serial port: "+e.message+"\n\nClose the Arduino IDE / other tabs using this port, replug the board, then retry.");try{wr&&wr.releaseLock()}catch(_){}try{port&&await port.close()}catch(_){}port=wr=null;$("bCon").disabled=false;$("bDis").disabled=true}};
+  try{port=await navigator.serial.requestPort();await port.open({baudRate:115200});keep=true;$("bCon").disabled=true;$("bDis").disabled=false;badge("SERIAL CONNECTED","ok");
+    wr=port.writable.getWriter();const dec=new TextDecoderStream();port.readable.pipeTo(dec.writable).catch(()=>{});rd=dec.readable.getReader();let buf="";
+    while(keep){const{value,done}=await rd.read();if(done)break;buf+=value;const ls=buf.split(/\r?\n/);buf=ls.pop();for(const l of ls)await handle(l)}}
+  catch(e){badge("PORT ERROR","d");alert("Could not open serial port: "+e.message+"\n\nClose the Arduino IDE / other tabs using this port, replug the board, then retry.");try{wr&&wr.releaseLock()}catch(_){}try{port&&await port.close()}catch(_){}port=wr=null;$("bCon").disabled=false;$("bDis").disabled=true}};
 $("bDis").onclick=async()=>{keep=false;try{rd&&await rd.cancel()}catch(_){}try{wr&&wr.releaseLock()}catch(_){}try{port&&await port.close()}catch(_){}port=rd=wr=null;$("bCon").disabled=false;$("bDis").disabled=true;badge("OFFLINE")};
-// demo
+
+// Demo
 let st=null,sq=0;
 $("bSim").onclick=()=>{if(st){clearInterval(st);st=null;$("bSim").textContent="Demo data: Off";badge("OFFLINE");return}
- $("bSim").textContent="Demo data: On";badge("DEMO DATA","w");let la=gw[0]+.002,lo=gw[1]+.002;
- st=setInterval(()=>{sq++;la+=(Math.random()-.4)*4e-4;lo+=(Math.random()-.4)*4e-4;const r=Math.round(-60-Math.random()*40),s=(6-Math.random()*8).toFixed(2),a=Math.round(5+Math.random()*30),ms=Date.now()%1e6;
-  handle(sq%5===0?`${ms},${sq},BLE,SOS:${la.toFixed(5)}:${lo.toFixed(5)}:${a}:Injured,${r},${s},7`:sq%3===0?`${ms},${sq},BLE,MSG:Reached checkpoint,${r},${s},7`:`${ms},${sq},BLE,LOC:${la.toFixed(5)}:${lo.toFixed(5)}:${a},${r},${s},7`)},2500)};
-$("bClr").onclick=()=>{pk=[];seqs.clear();maxSeq=nI=0;crumbs=[];$("inc").innerHTML="";$("raw").innerHTML="";$("ci").textContent="0";["vR","vS","vD"].forEach(i=>$(i).textContent="--");$("vP").textContent="0";if(pl)pl.setLatLngs([]);if(ch){ch.data.labels=[];ch.data.datasets.forEach(d=>d.data=[]);ch.update()}};
+  $("bSim").textContent="Demo data: On";badge("DEMO DATA","w");let la=gw[0]+.002,lo=gw[1]+.002;
+  st=setInterval(async()=>{sq++;la+=(Math.random()-.4)*4e-4;lo+=(Math.random()-.4)*4e-4;const r=Math.round(-60-Math.random()*40),s=(6-Math.random()*8).toFixed(2),a=Math.round(5+Math.random()*30),ms=Date.now()%1e6;
+    const plain=sq%5===0?`SOS:${la.toFixed(5)}:${lo.toFixed(5)}:${a}:Injured`:sq%3===0?`MSG:Reached checkpoint`:`LOC:${la.toFixed(5)}:${lo.toFixed(5)}:${a}`;
+    const pay=await encryptDemo(plain);
+    await handle(`${ms},${sq},BLE,${pay},${r},${s},7`)},2500)};
+$("bClr").onclick=()=>{pk=[];seqs.clear();maxSeq=nI=0;crumbs=[];incHistory=[];$("inc").innerHTML="";$("raw").innerHTML="";$("ci").textContent="0";["vR","vS","vD"].forEach(i=>$(i).textContent="--");$("vP").textContent="0";if(pl)pl.setLatLngs([]);if(ch){ch.data.labels=[];ch.data.datasets.forEach(d=>d.data=[]);ch.update()}};
 $("bCsv").onclick=()=>{if(!pk.length){alert("No packets yet.");return}const d=$("distIn").value||"NA",e=$("env").value;
- const csv="Received_ISO,Time_ms,Seq,Type,Payload,RSSI_dBm,SNR_dB,SF,Distance_m,Environment\n"+pk.map(p=>`${p.at},${p.timeMs},${p.seq},${p.type},"${p.payload.replace(/"/g,'""')}",${p.rssi},${p.snr},${p.sf},${d},${e}`).join("\n");
- const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([csv],{type:"text/csv"}));a.download=`lora_field_test_${e}_${d}m.csv`;a.click()};
+  const csv="Received_ISO,Time_ms,Seq,Type,Payload,RSSI_dBm,SNR_dB,SF,Distance_m,Environment\n"+pk.map(p=>`${p.at},${p.timeMs},${p.seq},${p.type},"${p.payload.replace(/"/g,'""')}",${p.rssi},${p.snr},${p.sf},${d},${e}`).join("\n");
+  const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([csv],{type:"text/csv"}));a.download=`lora_field_test_${e}_${d}m.csv`;a.click()};
 if("serviceWorker" in navigator&&(location.protocol==="https:"||location.hostname==="localhost"))navigator.serviceWorker.register("./sw.js").catch(()=>{});
 </script></body></html>
