@@ -42,7 +42,7 @@ main{max-width:1250px;margin:0 auto;padding:16px 16px 76px}
 <div class="card"><div class="sub">Tourist link</div><div id="lq" class="big">No signal yet</div><div id="lqS" class="sub">Waiting for first message…</div></div>
 <div class="card"><div class="sub">Distance from gateway</div><div id="dist" class="big">—</div><div id="distS" class="sub">Drag the blue “G” to set gateway position</div></div>
 <div class="card"><div class="sub">Tourist location accuracy</div><div id="accv" class="big">—</div><div id="lastSeen" class="sub">Last heard: never</div></div></div>
-<div class="g2"><div class="card"><h2>Live Map<span><button id="bMe">📍 Gateway = my location</button></span></h2><div id="map"></div></div>
+<div class="g2"><div class="card"><h2>Live Map<span><span id="gwSrc" class="badge">SMVDU default</span> <button id="bMe">📍 Use my location</button> <button id="bSm">SMVDU</button></span></h2><div id="map"></div></div>
 <div class="card"><h2>Messages &amp; Alerts<span id="ci" class="badge">0</span></h2><div id="inc"></div></div></div>
 </main>
 <button id="techBtn" class="p">⚙ Technical</button>
@@ -67,19 +67,25 @@ $("bAck").onclick=()=>{clearInterval(sir);sir=null;$("sos").classList.remove("on
 const alarm=m=>{$("sosT").textContent=m;$("sos").classList.add("on");siren()};
 // map
 let map=null,gwM=null,tM=null,tC=null,line=null,pl=null,crumbs=[],last=null,gw=[32.9412,74.9531];
-try{const s=JSON.parse(localStorage.getItem("gw2"));if(s)gw=s}catch(_){}
+const SMVDU=[32.9412,74.9531];let manual=false;try{const s=JSON.parse(localStorage.getItem("gw2"));if(s){gw=s;manual=true}}catch(_){}
 if(typeof L!=="undefined"){map=L.map("map").setView(gw,16);L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:"© OpenStreetMap"}).addTo(map);
  pl=L.polyline([],{color:"#0F7C8A",weight:3}).addTo(map);line=L.polyline([],{color:"#5C6B64",weight:2,dashArray:"6 6"}).addTo(map);
  gwM=L.marker(gw,{draggable:true,icon:L.divIcon({html:'<div class="gw">G</div>',className:"",iconSize:[26,26]})}).addTo(map).bindTooltip("Gateway (drag to move)");
  gwM.on("dragend",()=>setGw([gwM.getLatLng().lat,gwM.getLatLng().lng]))}
 else $("map").innerHTML="<p style='padding:16px;color:#5C6B64'>Map library unavailable offline.</p>";
-function setGw(p){gw=p;try{localStorage.setItem("gw2",JSON.stringify(gw))}catch(_){}if(gwM)gwM.setLatLng(gw);refreshDist()}
+function setGw(p){gw=p;manual=true;$("gwSrc").textContent="Custom position";try{localStorage.setItem("gw2",JSON.stringify(gw))}catch(_){}if(gwM)gwM.setLatLng(gw);refreshDist()}
 $("bMe").onclick=()=>navigator.geolocation?navigator.geolocation.getCurrentPosition(p=>{setGw([p.coords.latitude,p.coords.longitude]);if(map)map.setView(gw,17)},()=>alert("Location unavailable — drag the blue G instead."),{enableHighAccuracy:true,timeout:15000}):alert("No geolocation — drag the blue G.");
 function refreshDist(){if(!last)return;const d=hav(gw[0],gw[1],last[0],last[1]);$("dist").textContent=d>=1000?(d/1000).toFixed(2)+" km":Math.round(d)+" m";$("distS").textContent="Straight-line from gateway";if(line)line.setLatLngs([gw,last])}
 function pin(lat,lon,label,sos,a){if(isNaN(lat)||isNaN(lon))return;last=[lat,lon];$("accv").textContent=a?"±"+a+" m":"Manual";$("accv").style.color=a?(a<=15?"#2E7D4F":a<=50?"#B7791F":"#C62828"):"";refreshDist();if(!map)return;
  crumbs.push(last);pl.setLatLngs(crumbs);if(tM)map.removeLayer(tM);if(tC)map.removeLayer(tC);
  if(a>0)tC=L.circle(last,{radius:a,color:"#0F7C8A",weight:1,fillOpacity:.12}).addTo(map);
  tM=L.circleMarker(last,{radius:sos?11:8,color:sos?"#E8481C":"#0F7C8A",fillColor:sos?"#E8481C":"#2E7D4F",fillOpacity:.85,weight:3}).addTo(map).bindPopup(`<b>${esc(label)}</b><br>${lat.toFixed(5)}, ${lon.toFixed(5)}${a?"<br>±"+a+" m":""}`).openPopup();map.fitBounds(L.latLngBounds([gw,last]).pad(.4),{maxZoom:17})}
+// gateway start position: SMVDU by default, laptop location if the browser can provide a usable fix
+$("gwSrc").textContent=manual?"Custom position":"SMVDU default";
+$("bSm").onclick=()=>{manual=false;try{localStorage.removeItem("gw2")}catch(_){}gw=SMVDU.slice();if(gwM)gwM.setLatLng(gw);if(map)map.setView(gw,17);$("gwSrc").textContent="SMVDU default";refreshDist()};
+if(!manual&&navigator.geolocation)navigator.geolocation.getCurrentPosition(p=>{if(manual)return;const a=Math.round(p.coords.accuracy);
+ if(a>3000){$("gwSrc").textContent="SMVDU default (laptop fix too rough, ±"+a+" m)";return}
+ gw=[p.coords.latitude,p.coords.longitude];if(gwM)gwM.setLatLng(gw);if(map)map.setView(gw,17);$("gwSrc").textContent="Laptop location ±"+a+" m";refreshDist()},()=>{},{timeout:10000,maximumAge:60000});
 // chart
 let ch=null;if(typeof Chart!=="undefined")ch=new Chart($("ch"),{type:"line",data:{labels:[],datasets:[{label:"RSSI",data:[],borderColor:"#0F7C8A",yAxisID:"a",tension:.25},{label:"SNR",data:[],borderColor:"#B7791F",yAxisID:"b",tension:.25}]},options:{responsive:true,maintainAspectRatio:false,animation:false,scales:{x:{ticks:{color:"#5C6B64"}},a:{position:"left",suggestedMin:-130,suggestedMax:-30,ticks:{color:"#0F7C8A"}},b:{position:"right",suggestedMin:-20,suggestedMax:15,ticks:{color:"#B7791F"},grid:{drawOnChartArea:false}}},plugins:{legend:{labels:{color:"#1B2B26"}}}}});
 // incidents
